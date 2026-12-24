@@ -1,0 +1,246 @@
+TP 3 - Enregistrer modeles et artefacts dans MLflow
+Compte rendu
+
+
+Environnement
+-------------
+
+  Le TP est redige pour Windows / PowerShell. Il a ete realise sous macOS,
+  les commandes sont donc transposees en zsh (curl a la place de
+  Invoke-RestMethod, here-doc a la place des here-strings @' ... '@).
+  Trois ecarts a signaler, tous documentes plus bas :
+
+    - serveur MLflow sur le port 5001 et non 5000 : sous macOS le port 5000
+      est deja pris par le service AirPlay (ControlCenter). C'est le meme
+      port qu'aux TP 1 et 2.
+    - log_model a demande skops_trusted_types : voir la section "Difficultes".
+    - le champ montant doit etre envoye en flottant (8500.0) et non en
+      entier : c'est la signature qui l'impose, voir question 5.
+
+  Versions : MLflow 3.16.1, scikit-learn 1.9.1, pandas 3.0.6, Python 3.11.
+
+
+Deroulement
+-----------
+
+  Etape 1 - trois executions completes de src/train_complet.py
+
+    rf-200-8     F1 = 0.8549    precision 0.9008   rappel 0.8134   AUC 0.9885
+    rf-300-12    F1 = 0.8636    precision 0.8769   rappel 0.8507   AUC 0.9885
+    rf-500-16    F1 = 0.8669    precision 0.8837   rappel 0.8507   AUC 0.9872
+
+    Chaque execution porte :
+      - 2 parametres  : n_estimators, max_depth
+      - 4 metriques   : f1, precision, recall, roc_auc
+      - 3 tags        : auteur, commit (ded9449), jeu_de_donnees (transactions v1)
+      - 2 artefacts   : reports/confusion.png et reports/importances.json
+      - 1 dossier model packagé avec sa signature et son environnement
+
+  Etape 2 - contenu du dossier model
+
+    MLmodel  conda.yaml  python_env.yaml  requirements.txt
+    model.skops  input_example.json  serving_input_example.json
+
+    La signature lue dans MLmodel :
+      entrees : montant (double), anciennete (long), freq_24h (long), nuit (long)
+      sortie  : long
+
+  Etape 3 - registre "fraude"
+
+    version 1  <- rf-500-16   F1 = 0.8669
+    version 2  <- rf-300-12   F1 = 0.8636
+    version 3  <- rf-200-8    F1 = 0.8549
+
+    Les versions sont numerotees par ordre de F1 decroissant, parce que
+    search_runs est trie sur metrics.f1 DESC : le numero de version ne dit
+    donc rien de la qualite, c'est juste un ordre d'arrivee dans le registre.
+
+  Etape 4 - alias
+
+    production -> version 1   (description : "validee par le metier le 12/03")
+    staging    -> version 2
+
+  Etape 5 - retour arriere
+
+    alias production bascule sur v2   -> servi : [1]
+    alias production remis sur v1     -> servi : [1]
+
+    Le code du client est strictement identique entre les deux appels : il
+    charge toujours models:/fraude@production. Seule l'affectation de l'alias
+    a bouge, cote registre. Aucun redeploiement, aucun reentrainement.
+
+  Etapes 6 et 7 - service HTTP (port 8000)
+
+    appel valide                      -> {"predictions": [1]}            HTTP 200
+    colonne freq_24h manquante        -> SCHEMA_ENFORCEMENT_FAILED       HTTP 400
+                                         "Model is missing inputs ['freq_24h']"
+    montant au mauvais type ("beaucoup") -> INVALID_PARAMETER_VALUE      HTTP 400
+                                         "could not convert string to float"
+
+    Les traces completes sont dans tp-mlops/reports/tp3/traces-http.txt.
+
+
+Reponses aux questions
+----------------------
+
+1. Trois elements du dossier model en plus du fichier serialise
+
+   Le fichier serialise seul (model.skops) ne sert a rien si on ne sait pas
+   quoi lui donner ni dans quoi le faire tourner. Les trois elements qui
+   comblent ce vide :
+
+   - MLmodel : c'est le manifeste. Il declare les "flavors", c'est-a-dire les
+     facons de charger le modele (python_function pour un usage generique,
+     sklearn pour recuperer l'objet d'origine), et surtout il contient la
+     signature : le nom et le type de chaque colonne attendue en entree et le
+     type de la sortie. C'est ce fichier qui permet a mlflow models serve de
+     monter un service HTTP sans qu'on ait une ligne de code a ecrire.
+
+   - requirements.txt (et conda.yaml / python_env.yaml) : la liste exacte des
+     paquets et de leurs versions au moment de l'entrainement, y compris la
+     version de Python (3.11.15 ici). Sans ca, charger le modele dans six mois
+     avec un scikit-learn 1.12 peut echouer, ou pire, fonctionner en donnant
+     des resultats legerement differents. C'est la reproductibilite de
+     l'environnement d'execution, pas seulement du code.
+
+   - input_example.json / serving_input_example.json : un echantillon reel de
+     trois lignes d'entree. Il sert de documentation executable - on voit
+     immediatement a quoi ressemble une requete valide - et MLflow s'en sert
+     aussi pour inferer et verifier la signature au moment du packaging.
+
+2. Difference entre une version et un alias
+
+   Une version est immuable et numerotee : "fraude" version 1 designera
+   toujours exactement le meme modele, issu du meme run, pour toujours. On
+   n'ecrase jamais une version, on en cree une nouvelle. C'est l'historique.
+
+   Un alias est une etiquette mobile posee sur une version : "production"
+   pointe aujourd'hui sur la v1, demain sur la v2, apres-demain de nouveau sur
+   la v1. C'est un pointeur, pas un contenu.
+
+   Le service d'inference utilise un alias parce qu'il faut decoupler ce qui
+   est servi de qui decide ce qui est servi. Si le service demandait
+   models:/fraude/1, changer de modele voudrait dire modifier la configuration
+   du service, la redeployer, et donc une mise en production avec son risque
+   et son delai. En demandant models:/fraude@production, le service pose une
+   question stable - "donne-moi ce qui est en production" - et la reponse est
+   decidee ailleurs, dans le registre, par qui a l'autorite pour le faire.
+   C'est exactement ce que montre l'etape 5 : le retour arriere prend une
+   seconde et ne touche pas une ligne de code.
+
+3. Expliquer une decision prise il y a six mois
+
+   La situation typique : on a promu tel modele, quelqu'un demande pourquoi.
+   Les informations journalisees que je mobilise, dans cet ordre :
+
+   - les metriques de toutes les executions, pas seulement celle promue :
+     c'est ce qui montre que le choix etait motive. Ici rf-500-16 a le
+     meilleur F1 (0.8669), mais rf-200-8 a la meilleure precision (0.9008).
+     Si la decision metier etait de limiter les faux positifs, le choix de
+     rf-500-16 devient discutable - et c'est justement la conversation qu'on
+     veut pouvoir avoir six mois plus tard.
+   - les parametres : n_estimators et max_depth, pour savoir ce qui avait ete
+     explore et ce qui ne l'avait pas ete.
+   - le tag commit (ded9449) : il me ramene a la version exacte du code
+     d'entrainement.
+   - le tag jeu_de_donnees (transactions v1) : il me dit sur quelles donnees
+     le chiffre a ete obtenu.
+   - la description de la version 1, "validee par le metier le 12/03" : elle
+     documente que la promotion n'etait pas qu'une decision technique.
+   - les artefacts : la matrice de confusion montre la repartition reelle des
+     erreurs, importances.json montre sur quelles variables le modele
+     s'appuyait. Un F1 de 0.8669 ne dit pas si le modele etait devenu
+     dependant d'une variable qui, depuis, a change de distribution.
+
+   L'idee generale : une metrique seule ne permet pas de defendre une
+   decision, elle permet seulement de la constater.
+
+4. Pourquoi journaliser le commit Git et la version du jeu de donnees
+
+   Parce qu'un run MLflow enregistre un resultat, mais pas ses causes. Les
+   parametres et les metriques decrivent ce qui s'est passe dans l'execution ;
+   le code et les donnees, eux, vivent a l'exterieur de MLflow et changent
+   sans cesse. Sans ces deux tags, un F1 de 0.8669 est un chiffre orphelin :
+   on sait qu'il a ete obtenu, on ne sait pas avec quoi.
+
+   Concretement, ces deux tags ferment les deux seules portes restantes pour
+   rejouer une execution :
+   - le commit permet de faire git checkout ded9449 et de retrouver le code
+     exact, y compris les details qui ne sont pas des parametres (la facon de
+     decouper, les colonnes retirees, la graine aleatoire).
+   - la version du jeu de donnees permet de retrouver le CSV correspondant
+     via DVC, qui en garde l'empreinte md5.
+
+   Ensemble avec les parametres et l'environnement du dossier model, on a les
+   quatre pieces necessaires a la reproductibilite : meme code, memes donnees,
+   memes reglages, meme environnement. Il suffit qu'une seule manque pour que
+   l'execution ne soit plus rejouable, et donc plus auditable.
+
+5. Interet de la signature pour l'equipe qui developpera l'API au TP 10
+
+   La signature transforme le contrat d'entree en quelque chose de verifiable
+   automatiquement, au lieu d'une convention orale ou d'un bout de
+   documentation qui se perime.
+
+   - Elle sert de specification : l'equipe API lit MLmodel et sait sans
+     deviner qu'il faut quatre champs nommes montant, anciennete, freq_24h,
+     nuit, et de quels types. Pas besoin d'aller lire le code d'entrainement
+     ni de demander a qui l'a ecrit.
+   - Elle fait echouer tot et clairement. L'etape 7 le montre bien : avec une
+     colonne manquante, le service repond HTTP 400 en nommant explicitement la
+     colonne absente ("Model is missing inputs ['freq_24h']"). Sans signature,
+     le modele aurait recu un tableau incomplet et aurait soit plante loin dans
+     scikit-learn avec un message incomprehensible, soit - le cas vraiment
+     dangereux - repondu une prediction silencieusement fausse parce que les
+     colonnes se seraient decalees.
+   - Elle protege contre les erreurs de type, y compris subtiles. J'en ai fait
+     l'experience a l'etape 5 : en envoyant montant: 8500 (entier) au lieu de
+     8500.0, MLflow a refuse la requete. Agacant sur le moment, mais c'est
+     exactement le comportement voulu - la signature refuse une conversion
+     qu'elle n'a pas validee plutot que de la faire dans mon dos.
+
+   Pour l'equipe API, ca veut dire que la validation des entrees est deja
+   faite par le modele lui-meme : elle n'a pas a reecrire et maintenir en
+   parallele un schema de validation qui finirait par diverger du modele.
+
+
+Difficultes rencontrees
+-----------------------
+
+  - Port 5000 occupe par AirPlay sous macOS : serveur bascule sur 5001.
+
+  - mlflow.sklearn.log_model a echoue avec UntrustedTypesFoundException.
+    Depuis MLflow 3, les modeles sklearn sont serialises avec skops (et non
+    plus pickle) : skops refuse par defaut de recharger sklearn.tree._tree.Tree,
+    le type utilise par RandomForest, parce qu'un fichier malveillant pourrait
+    y placer des indices hors bornes. Comme le modele est entraine localement
+    par nous, j'ai ajoute skops_trusted_types=['sklearn.tree._tree.Tree'].
+    A noter : c'est un progres de securite par rapport a pickle, qui chargeait
+    n'importe quoi sans poser de question.
+
+  - mlflow models serve echouait avec le code 127 : la commande lance uvicorn
+    dans un sous-processus, qui n'etait pas sur le PATH. Corrige en ajoutant
+    le dossier bin de l'environnement virtuel au PATH avant de lancer le serveur.
+
+  - register_model a affiche un avertissement "Run ... has no artifacts at
+    artifact path 'model', registering model based on models:/... instead".
+    C'est normal en MLflow 3 : les modeles ont maintenant leur propre
+    identifiant et leur propre espace de stockage, distinct des artefacts du
+    run. L'URI runs:/<run_id>/model reste accepte et resolu automatiquement.
+
+
+Livrables
+---------
+
+  - src/train_complet.py                      le script
+  - reports/tp3/traces-http.txt               appel valide + 2 appels invalides
+  - reports/tp3/etat-registre.txt             etat final (runs, tags, versions, alias)
+  - reports/confusion.png                     artefact 1
+  - reports/importances.json                  artefact 2
+  - captures ecran : voir ci-dessous
+
+  Les deux captures d'ecran demandees restent a prendre dans l'interface, le
+  serveur MLflow devant tourner (http://127.0.0.1:5001) :
+    - onglet Artifacts d'une execution de tp3-registre, montrant confusion.png,
+      importances.json et le dossier model
+    - onglet Models > fraude, montrant les trois versions et les deux alias

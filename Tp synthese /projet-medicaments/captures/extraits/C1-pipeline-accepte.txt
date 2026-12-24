@@ -1,0 +1,36 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python -u pipeline.py 2>&1 | grep -vE "View run|View experiment|UserWarning|warnings.warn|Hint: Inferred"
+2026/10/09 11:02:53 INFO mlflow.tracking.fluent: Experiment with name 'medicaments-pipeline' does not exist. Creating a new experiment.
+run parent : 140b56c6e36c40908d596e68d85313f5
+
+=== etape : preparer ===
+[preparer] lignes d'entrainement : 4437
+[preparer] lignes de test        : 1480
+[preparer] variables             : 10
+[preparer] ecrit data/prepare/train.csv et data/prepare/test.csv
+
+=== etape : entrainer ===
+[entrainer] algorithme  : boosting (boosting de gradient)
+[entrainer] hyperparam. : {'max_iter': 300, 'learning_rate': 0.1}
+[entrainer] duree       : 2.26 s
+        [...]
+[evaluer] f1_generique           0.8024606971975393
+[evaluer] precision_generique    0.7921727395411606
+[evaluer] rappel_generique       0.8130193905817175
+[evaluer] lignes_test            1480
+[evaluer] ecrit reports/metrics.json et reports/confusion.png
+
+=== regle de validation : f1_generique = 0.8025 vs seuil 0.75 ===
+Successfully registered model 'medicament-generique'.
+2026/10/09 11:03:09 INFO mlflow.store.model_registry.abstract_store: Waiting up to 300 seconds for model version to finish creation. Model name: medicament-generique, version 1
+Created version '1' of model 'medicament-generique'.
+ACCEPTE : 0.8025 >= 0.75. Modele enregistre sous « medicament-generique ».
+signature :
+inputs: 
+  ['ppv': double (required), 'ph': double (required), 'prix_br': double (required), 'dosage_num': double (required), 'taux_remb': double (required), 'nb_presentations_dci': double (required), 'ratio_ppv_median_dci': double (required), 'ratio_br_ppv': double (required), 'ecart_ppv_ph': double (required)]
+outputs: 
+  ['generique': long (required)]
+params: 
+  None
+
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

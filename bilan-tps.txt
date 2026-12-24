@@ -1,0 +1,161 @@
+================================================================================
+      BILAN DE COMPLETUDE DES TPs - DEPLOIEMENT D'APPLICATIONS INTELLIGENTES
+                          Genere le 24/12/2026
+================================================================================
+
+--------------------------------------------------------------------------------
+TP SYNTHESE (Projet Medicaments)                                    [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP-synthese-projet-medicaments 1.pdf
+  Rapport  : rapport/rapport(MohamedLemine--AymenNadir).pdf + rapport.tex
+  Code     : pipeline.py, src/ (7 scripts Python), MLproject, params.yaml
+  Donnees  : data/brut/ (xlsx), data/prepare/ (train.csv, test.csv)
+  Modele   : models/modele.pkl, models/entrainement.json
+  Captures : 19 captures texte + 19 PNG + 6 UI screenshots
+  Extras   : requirements.txt, outils/ (scripts utilitaires)
+  Statut   : COMPLET - rapport PDF livrable present
+
+--------------------------------------------------------------------------------
+TP 1, 2, 3 (Decouverte MLOps / Pipeline / Registre MLflow)         [COMPLET]
+--------------------------------------------------------------------------------
+  Enonces  : TP01-decouverte-boite-a-outils-MLOps-Windows.pdf
+             TP02-pipeline-MLOps-simple-v1 1.pdf
+             TP03-enregistrer-modeles-et-artefacts-MLflow-Windows 1.pdf
+  Rapports : compte-rendu/compte-rendu-tp1.txt
+             compte-rendu/compte-rendu-tp2.txt
+             compte-rendu/compte-rendu-tp3.txt
+  Code     : tp-mlops/ (pipeline.py, src/, predire.py, promote.py, MLproject)
+  Donnees  : data/transactions.csv + DVC tracking
+  Modele   : models/model.pkl
+  Reports  : reports/confusion.png, metrics.json, importances.json,
+             tp3/etat-registre.txt, tp3/traces-http.txt
+  Statut   : COMPLET - 3 comptes-rendus presents
+
+--------------------------------------------------------------------------------
+TP 4 (Versioning de donnees avec DVC)                               [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP04-versioning-donnees-DVC.pdf
+  Rapport  : compte-rendu/compte-rendu-tp4.txt
+  Code     : tp-mlops/ (pipeline DVC complet, dvc.yaml, dvc.lock)
+  Captures : 11 captures (etape0 a etape8)
+  DVC      : Cache DVC complet, runs d'experiences
+  Extras   : commandes-macos.txt (adaptation macOS)
+  Statut   : COMPLET - compte-rendu + captures presents
+
+--------------------------------------------------------------------------------
+TP 5 (Explorer AutoML et Low-Code)                                  [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP05-explorer-AutoML-et-low-code-Windows.pdf
+  Rapport  : compte-rendu/compte-rendu-tp5.txt
+  Code     : tp-mlops/ (meme base que TP4)
+  Outils   : orangetp.ows (workflow Orange), saveauto1.pkcls
+             workflows/tp5-fraude-complet.knwf (KNIME)
+             models/data preparation/ (workflow KNIME exporte)
+  Statut   : COMPLET - compte-rendu avec comparaison des 4 approches
+
+--------------------------------------------------------------------------------
+TP 6 (Creer et deployer un modele AutoML)                           [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP06-creer-et-deployer-un-modele-AutoML-Windows_1.pdf
+  Rapports : tp-mlops/reports/tp6_comparaison.md
+             tp-mlops/reports/tp6_questions.md
+             tp-mlops/reports/tp6_sorties.md
+  Code     : src/flaml_automl.py, src/h2o_automl.py, src/client.py,
+             src/promouvoir.py
+  Modeles  : models/model_flaml.pkl, models/model.pkl
+  Logs     : serve-flaml-8101.log, serve-h2o-8100.log, h2o-54321.log
+  Statut   : COMPLET - 3 rapports markdown presents
+
+--------------------------------------------------------------------------------
+TP 7 (Automatiser les workflows MLOps)                              [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP07-automatiser-les-workflows-MLOps_1.pdf
+  Rapport  : tp-mlops/reports/tp7_synthese.md
+  Code     : flow_mlops.py (Prefect/orchestration)
+             nodered/flows.json (Node-RED)
+  Logs     : serve-flaml-8101-tp7.log, mlflow-5002.log
+  Reports  : reports/alertes.log
+  Statut   : COMPLET - synthese markdown + code d'orchestration presents
+
+--------------------------------------------------------------------------------
+TP 8 (Techniques XAI - Explicabilite)                               [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : TP08-techniques-XAI-Windows-v1.pdf
+  Rapports : compte-rendu/compte-rendu-tp8.txt
+             compte-rendu/tp8-dashboard.html
+             compte-rendu/tp8-etapes.html
+  Code     : src/ (12 scripts XAI: xai_global, xai_local, xai_lime,
+             xai_pdp, contrefactuel, equite, fuite, ebm_monotonie, etc.)
+  Captures : 12 captures texte (xai_*, equite, fuite, etc.)
+  Modeles  : models/model.pkl, models/model_fuite.pkl
+  Reports  : shap_global.png, shap_benali.png, pdp_ice.png, monotonie.png
+  Extras   : MODEL_CARD.md, run_tp8.sh, workflows/explication-tp8.ows
+  Statut   : COMPLET - compte-rendu + dashboard HTML presents
+
+--------------------------------------------------------------------------------
+TP 9 (Conteneurs sur Kubernetes)                                    [COMPLET]
+--------------------------------------------------------------------------------
+  Enonces  : TP09-conteneurs-sur-Kubernetes-Windows.pdf
+             TP09-conteneurs-sur-Kubernetes.pdf
+  Rapport  : compte-rendu/compte-rendu-tp9.txt
+  Code     : fraude-api/ (API FastAPI)
+             - api/main.py, Dockerfile, requirements.txt
+             - k8s/deployment.yaml, k8s/service.yaml
+  Modele   : fraude-api/models/model.pkl
+  Statut   : COMPLET - compte-rendu detaille (Docker + Kubernetes)
+
+--------------------------------------------------------------------------------
+TP 10 (Deployer et securiser API REST)                              [COMPLET]
+--------------------------------------------------------------------------------
+  Enonces  : TP10-deployer-et-securiser-API-REST-Windows.pdf
+             TP10-deployer-et-securiser-API-REST.pdf
+  Rapport  : tp10-api/bilan-tp10.md
+  Code     : tp10-api/
+             - api/main.py, main_securisee.py, main_lent.py
+             - attaques/ (5 scripts de test de securite)
+             - tests/test_api.py, tests/charge.py
+             - Dockerfile, Dockerfile.mauvais
+  Securite : certs/ (server.pem, server.key, client.pem)
+  Statut   : COMPLET - bilan markdown + code complet
+
+--------------------------------------------------------------------------------
+TP 11 - Projet (Application mobile detection de fraude)             [COMPLET]
+--------------------------------------------------------------------------------
+  Enonce   : projet integratif (pas de PDF d'enonce formel)
+  Rapport  : rapport-tp11.txt
+  Code     : app_fraude/ (Flutter) - App complete de detection de fraude
+             - Formulaire de saisie (montant, anciennete, freq_24h, nuit)
+             - Connexion API configurable (localhost, Docker, K8s)
+             - Affichage resultat (fraude/normal, probabilite, barre)
+             - Cas de test Benali integre (proba attendue: 0.8899)
+             app_mobile/ (React Native/Expo) - Alternative initialisee
+  Statut   : COMPLET - app Flutter implementee + rapport
+
+================================================================================
+                              RESUME GLOBAL
+================================================================================
+
+  TPs COMPLETS (11/11) :
+    - TP Synthese .... rapport PDF
+    - TP 1 .......... compte-rendu-tp1.txt
+    - TP 2 .......... compte-rendu-tp2.txt
+    - TP 3 .......... compte-rendu-tp3.txt
+    - TP 4 .......... compte-rendu-tp4.txt
+    - TP 5 .......... compte-rendu-tp5.txt
+    - TP 6 .......... 3 rapports markdown
+    - TP 7 .......... tp7_synthese.md
+    - TP 8 .......... compte-rendu-tp8.txt + HTML
+    - TP 9 .......... compte-rendu-tp9.txt
+    - TP 10 ......... bilan-tp10.md
+    - TP 11 ......... rapport-tp11.txt + app Flutter
+
+================================================================================
+                        TOUS LES TPs SONT COMPLETS
+================================================================================
+
+  Mis a jour le 24/12/2026 :
+    - TP 5  : compte-rendu redige (comparaison FLAML/Orange/KNIME)
+    - TP 9  : compte-rendu redige (Docker + Kubernetes)
+    - TP 11 : app Flutter implementee + rapport redige
+
+================================================================================

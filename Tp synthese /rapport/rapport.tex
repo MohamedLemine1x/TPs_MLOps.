@@ -1,0 +1,881 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1.9cm,top=2.2cm,bottom=1.9cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage[compact,small]{titlesec}
+\linespread{0.98}
+\setlist{nosep,topsep=2pt}
+\setlength{\intextsep}{6pt}\setlength{\abovecaptionskip}{4pt}\setlength{\belowcaptionskip}{0pt}
+
+\definecolor{bleunuit}{HTML}{1F2A44}
+\definecolor{bleuclair}{HTML}{2E5AAC}
+\definecolor{grisfond}{HTML}{F4F5F7}
+\definecolor{vertok}{HTML}{1E7A46}
+\definecolor{rougeko}{HTML}{B3261E}
+
+\captionsetup{font=small,labelfont={bf,color=bleunuit}}
+\setlength{\parskip}{0.38em}
+\setlength{\parindent}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{bleunuit}TP de synthèse --- Projet \og Médicaments\fg{}}
+\fancyhead[R]{\footnotesize\color{bleunuit}MLOps --- 5IIR}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\topfraction}{0.92}\renewcommand{\bottomfraction}{0.75}
+\renewcommand{\textfraction}{0.06}\renewcommand{\floatpagefraction}{0.8}
+
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{grisfond},
+  keywordstyle=\color{bleuclair}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{vertok},
+  numbers=left, numberstyle=\tiny\color{gray}, numbersep=7pt,
+  frame=leftline, framerule=1.2pt, rulecolor=\color{bleunuit},
+  breaklines=true, showstringspaces=false, tabsize=2, columns=fullflexible,
+  xleftmargin=16pt, framexleftmargin=16pt, aboveskip=8pt, belowskip=8pt,
+  inputencoding=utf8, extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {ç}{{\c c}}1
+           {î}{{\^i}}1 {ô}{{\^o}}1 {û}{{\^u}}1 {ù}{{\`u}}1 {â}{{\^a}}1
+           {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1 {’}{{'}}1 {—}{{---}}1
+}
+\lstset{style=code}
+
+\newcommand{\capture}[3]{%
+  \begin{figure}[htbp]\centering
+    \includegraphics[width=#2\textwidth,height=5.4cm,keepaspectratio]{#1}
+    \caption{#3}
+  \end{figure}}
+
+\newtcolorbox{controle}[1][]{colback=vertok!5,colframe=vertok!70,
+  fonttitle=\bfseries\small, title=Point de contrôle atteint, #1}
+\newtcolorbox{remarque}[1][]{colback=bleuclair!5,colframe=bleuclair!60,
+  fonttitle=\bfseries\small, #1}
+\begin{document}
+
+%================ PAGE DE GARDE ================
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+
+{\color{bleunuit}\rule{\textwidth}{1.6pt}}\\[0.5cm]
+{\Large\color{bleunuit}DÉPLOIEMENT D'APPLICATIONS INTELLIGENTES --- MLOps}\\[0.9cm]
+{\Huge\bfseries\color{bleunuit}TP de synthèse}\\[0.4cm]
+{\LARGE\color{bleunuit}Projet \og Médicaments\fg{} :}\\[0.2cm]
+{\LARGE\color{bleunuit}des données réelles au modèle servi}\\[0.5cm]
+{\color{bleunuit}\rule{\textwidth}{1.6pt}}\\[1.4cm]
+
+{\large\textbf{Mohamed Lemine}}\\[0.2cm]
+{\large 5\textsuperscript{e} année --- Ingénierie Informatique et Réseaux (5IIR)}\\[0.2cm]
+{\large 1\textsuperscript{er} semestre --- année universitaire 2026\,/\,2027}\\[1.2cm]
+
+{\large Date de remise : 9 octobre 2026}\\[1.8cm]
+
+\begin{minipage}{0.86\textwidth}
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{ll}
+\toprule
+\multicolumn{2}{l}{\textbf{Environnement de travail}}\\
+\midrule
+Machine            & MacBook Air (Apple Silicon), \texttt{Mohameds-MacBook-Air} \\
+Système            & macOS (noyau Darwin 27.0.0) \\
+Python             & 3.11.17 (environnement virtuel \texttt{.venv} du projet) \\
+MLflow             & 3.16.1 \\
+scikit-learn       & 1.9.1 \\
+pandas             & 3.0.6 \\
+openpyxl           & 3.1.5 \\
+matplotlib         & 3.11.2 \\
+skops              & 0.16.0 \\
+\midrule
+Serveur de suivi   & \texttt{http://127.0.0.1:5002} (base SQLite \texttt{mlflow.db}) \\
+Modèle servi       & \texttt{http://127.0.0.1:8000/invocations} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+\vfill
+{\footnotesize\color{bleunuit}Toutes les captures de ce document proviennent de l'exécution réelle du projet
+sur la machine ci-dessus. Aucun chiffre n'a été recopié à la main.}
+\end{titlepage}
+
+
+%================ 1. LES DONNÉES ================
+\section{Les données}
+
+\subsection{Source et licence}
+
+Le jeu de données est le \textbf{Référentiel des médicaments} publié par la
+\textbf{CNOPS} (Caisse Nationale des Organismes de Prévoyance Sociale) sur le
+portail Open Data du Maroc.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ll}
+\toprule
+\textbf{Élément} & \textbf{Valeur relevée sur la fiche du portail}\\
+\midrule
+Portail & \url{https://data.gov.ma} \\
+Jeu de données & \texttt{referentiel-des-medicaments} \\
+Producteur & Caisse Nationale des Organismes de Prévoyance Sociale \\
+Licence & Open Data Commons Open Database License (ODbL) \\
+Dates & fiche créée le 21/07/2014, ressource déposée le 18/12/2017, \\
+       & métadonnées modifiées le 13/12/2021 \\
+Fichier & \texttt{ref-des-medicaments-cnops-2014.xlsx} \\
+Taille annoncée / obtenue & 530\,243 octets / \textbf{530\,243 octets} \\
+Empreinte MD5 obtenue & \texttt{68a57c72d5eeb4c5256fba3322393d32} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le fichier est déposé dans \texttt{data/brut/} et n'est jamais modifié : toutes
+les transformations se font en mémoire. Taille et empreinte correspondent
+exactement à celles du cahier des charges.
+
+\subsection{Contenu}
+
+Le tableau compte \textbf{5\,917 lignes et 12 colonnes}, une ligne par
+présentation commerciale. La cible est \texttt{PRINCEPS\_GENERIQUE} :
+\texttt{P} pour un princeps, \texttt{G} pour un générique. Les colonnes
+exploitables sont les trois prix (\texttt{PPV}, \texttt{PH},
+\texttt{PRIX\_BR}), le dosage, la molécule (\texttt{DCI1}), la forme et la
+présentation (texte), et le taux de remboursement écrit en toutes lettres.
+
+\subsection{Les neuf variables numériques construites}
+
+La cible ne construit évidemment aucune variable. Nous partons des seules
+colonnes de prix, de dosage et de remboursement, et nous ajoutons \textbf{cinq
+variables fabriquées}, dont deux par groupe de molécule.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{llp{8.4cm}}
+\toprule
+\textbf{Variable} & \textbf{Origine} & \textbf{Définition et intention}\\
+\midrule
+\texttt{ppv}      & brute     & prix public de vente, les 0 traités comme manquants\\
+\texttt{ph}       & brute     & prix hôpital, idem\\
+\texttt{prix\_br} & brute     & base de remboursement, idem\\
+\texttt{dosage\_num} & brute (nettoyée) & \texttt{DOSAGE1} rendu numérique\\
+\texttt{taux\_remb} & \textbf{construite} & \og 70\%\fg{} $\rightarrow$ 0,70 ; \og 0\%\fg{} $\rightarrow$ 0,00\\
+\texttt{nb\_presentations\_dci} & \textbf{construite, par groupe} & nombre de présentations partageant la même \texttt{DCI1}. C'est la variable clé : un générique n'existe que parce que plusieurs laboratoires commercialisent la même molécule.\\
+\texttt{ratio\_ppv\_median\_dci} & \textbf{construite, par groupe} & $\mathrm{PPV}$ divisé par la médiane des PPV de sa molécule : \og ce médicament est-il cher \emph{pour sa molécule} ?\fg{}\\
+\texttt{ratio\_br\_ppv} & \textbf{construite} & $\mathrm{PRIX\_BR}/\mathrm{PPV}$ : part du prix couverte par le remboursement\\
+\texttt{ecart\_ppv\_ph} & \textbf{construite} & $\mathrm{PPV}-\mathrm{PH}$ : la marge officine\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le code-barres \texttt{CODE} est conservé à part comme identifiant : il sert à
+retrouver le nom du médicament pour la démonstration HTTP, mais n'est jamais
+donné au modèle.
+
+\subsection{Choix de préparation, et pourquoi}
+
+\begin{itemize}[leftmargin=1.2em,itemsep=2pt]
+\item \textbf{Prix nuls.} 208 lignes ont un \texttt{PPV} à 0. Un prix nul n'est
+  pas une information de prix, c'est une absence : nous le traitons comme
+  manquant, ce qui évite aussi les divisions par zéro dans les deux ratios.
+\item \textbf{Dosages non numériques.} \texttt{DOSAGE1} mélange nombres,
+  virgules décimales et texte. Nous extrayons le premier nombre puis imputons
+  par la médiane de la molécule : un dosage ressemble plus aux autres dosages
+  de sa molécule qu'à la médiane générale.
+\item \textbf{Taux en texte.} Deux valeurs seulement (70\% et 0\%) : conversion
+  directe en proportion, sans encodage supplémentaire.
+\item \textbf{Imputation finale.} Le reste est remplacé par la médiane de la
+  colonne, plus robuste que la moyenne sur des prix très asymétriques
+  (médiane 65,40 DH, moyenne 315,00 DH, maximum 38\,480 DH).
+\item \textbf{Une seule fonction.} \texttt{src/preparation.py} contient
+  l'unique \texttt{preparer()}, importée par la comparaison (phase B) \emph{et}
+  par le pipeline (phase C) : le traitement est écrit une fois, appliqué
+  partout à l'identique.
+\end{itemize}
+
+%================ PHASE A ================
+\FloatBarrier\section{Phase A --- Récupérer, explorer, préparer}
+
+\subsection{Vérification du fichier et des versions}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.78\textwidth]{../projet-medicaments/captures/png/A1-fichier-et-versions.png}
+\caption{Taille, empreinte MD5 du fichier téléchargé et versions installées dans l'environnement virtuel du projet.}
+\end{figure}
+
+Taille et empreinte MD5 correspondent au cahier des charges : la ressource est
+la bonne et n'a pas été altérée. À noter, MLflow 3.16.1 enregistre les modèles
+scikit-learn au format \texttt{skops} --- ce détail aura des conséquences en
+phase C.
+
+\subsection{Exploration}
+
+\begin{figure}[htbp]\centering
+\includegraphics[height=6.1cm]{../projet-medicaments/captures/png/A2a-exploration-1.png}\hfill
+\includegraphics[height=6.1cm]{../projet-medicaments/captures/png/A2b-exploration-2.png}
+\caption{Sortie complète de \texttt{python src/explorer.py}, en deux moitiés : à gauche le fichier, les colonnes, les valeurs manquantes, la cible et le taux de remboursement ; à droite les prix, les molécules et le contrôle de la fonction de préparation.}
+\end{figure}
+
+\begin{controle}
+\small
+Dimensions : \textbf{5\,917 $\times$ 12}. Cible : \textbf{3\,031 princeps} (51,2\,\%) et
+\textbf{2\,886 génériques} (48,8\,\%), classes presque équilibrées.
+Valeurs manquantes : \textbf{181} dans \texttt{DOSAGE1}, \textbf{171} dans
+\texttt{UNITE\_DOSAGE1}, aucune ailleurs. Taux de remboursement :
+\textbf{3\,940} lignes à 70\,\% et \textbf{1\,977} à 0\,\%. Prix public :
+médiane \textbf{65,40 DH}, maximum \textbf{38\,480 DH}.
+\textbf{1\,134} molécules (DCI) différentes.
+\end{controle}
+
+Trois observations guident la suite. Les classes sont équilibrées : le F1 de la
+classe \og générique\fg{} est donc une métrique honnête. Les prix sont extrêmement
+étalés, de quelques dirhams à 38\,480 DH, ce qui pénalisera les algorithmes
+sensibles à l'échelle si on ne les place pas dans un \texttt{Pipeline} avec un
+\texttt{StandardScaler}. Enfin 1\,134 molécules pour 5\,917 lignes --- soit 5
+présentations par molécule en moyenne, et 157 pour l'amoxicilline --- : c'est
+cette information de groupe que nous transformons en variable. La dernière
+section contrôle la préparation : 9 variables et \textbf{aucune valeur
+manquante résiduelle}.
+%================ PHASE B ================
+\FloatBarrier\section{Phase B --- Comparer les algorithmes et tracer les essais}
+
+\subsection{Le serveur de suivi}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.78\textwidth]{../projet-medicaments/captures/png/B1-serveur-mlflow.png}
+\caption{Démarrage du serveur MLflow dans un terminal dédié, base SQLite et artefacts locaux.}
+\end{figure}
+
+Le cahier des charges demande le port 5000 ; il est occupé sur cette machine par
+le Récepteur AirPlay de macOS, et le 5001 par le serveur du TP précédent. Le
+serveur tourne donc sur le \textbf{port 5002} --- seule divergence avec l'énoncé,
+détaillée en section~\ref{sec:difficultes}. Un serveur unique héberge toutes
+les expériences et le registre.
+
+\subsection{Six algorithmes, cinq familles}
+
+\texttt{RandomForestClassifier} et LightGBM sont interdits. Nous comparons donc
+six algorithmes appartenant à cinq familles différentes, tous entraînés sur le
+même découpage (25\,\% de test, graine 42, stratifié) et sur les mêmes neuf
+variables :
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Nom du run} & \textbf{Famille} & \textbf{Mise à l'échelle}\\
+\midrule
+\texttt{logistique} & modèle linéaire & oui (\texttt{StandardScaler})\\
+\texttt{knn}        & plus proches voisins & oui\\
+\texttt{arbre}      & arbre de décision seul & non\\
+\texttt{boosting}   & boosting de gradient (\texttt{HistGradientBoosting}) & non\\
+\texttt{svm}        & machine à vecteurs de support & oui\\
+\texttt{bayes}      & bayésien naïf & non\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La mise à l'échelle est placée \emph{dans} un \texttt{Pipeline} scikit-learn :
+le \texttt{StandardScaler} est ajusté sur le seul jeu d'entraînement au moment
+du \texttt{fit}, et le jeu de test ne fuit jamais vers l'apprentissage. C'est
+pour cela qu'on ne normalise pas \og à la main\fg{} avant le découpage.
+
+\capture{../projet-medicaments/captures/png/B2-comparaison.png}{1.0}
+{Sortie de \texttt{python src/comparer.py} : un run MLflow par algorithme, puis le tableau récapitulatif trié par F1.}
+
+\subsection{Tableau de synthèse et choix de l'algorithme}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{llrrrr}
+\toprule
+\textbf{Algorithme} & \textbf{Famille} & \textbf{F1} & \textbf{Précision} & \textbf{Rappel} & \textbf{Durée}\\
+\midrule
+\textbf{boosting} & boosting de gradient & \textbf{0,7986} & 0,7900 & 0,8075 & 2,77 s\\
+arbre      & arbre de décision seul       & 0,7735 & 0,7411 & 0,8089 & 0,02 s\\
+knn        & plus proches voisins         & 0,7391 & 0,7291 & 0,7493 & 0,01 s\\
+logistique & modèle linéaire              & 0,7246 & 0,7452 & 0,7050 & 0,02 s\\
+svm        & vecteurs de support          & 0,7217 & 0,7485 & 0,6967 & 0,31 s\\
+bayes      & bayésien naïf                & 0,6698 & 0,5105 & 0,9737 & 0,00 s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Nous retenons le boosting de gradient}, et ce sont les chiffres qui le
+décident, pas la réputation de l'algorithme : il dépasse nettement le seuil de
+0,75 (\textbf{+0,025} de F1 sur son premier poursuivant, \textbf{+0,074} sur la
+régression logistique) et il est le mieux équilibré, précision 0,790 contre
+rappel 0,808 --- là où le bayésien naïf affiche un rappel de 0,974 pour une
+précision de 0,511, c'est-à-dire qu'il classe presque tout en \og générique\fg{}.
+Son coût, 2,77 s contre 0,02 s pour l'arbre, est sans conséquence à ce volume ;
+nous gardons tout de même l'arbre comme second réglage, puisqu'il offre 97\,\%
+de la performance pour 1\,\% du temps (phase D).
+
+\capture{../projet-medicaments/captures/ui/B3-tableau-runs.png}{1.0}
+{Interface MLflow, expérience \texttt{medicaments-exploration} : les six runs avec les colonnes de métriques ajoutées (durée, F1, précision, rappel).}
+
+Le tableau de l'interface reprend exactement les chiffres du terminal : chaque
+essai est bien journalisé avec ses paramètres, ses quatre métriques et ses deux
+tags (jeu de données et source).
+
+\capture{../projet-medicaments/captures/ui/B4-graphique-runs.png}{1.0}
+{Vue graphique de MLflow : comparaison visuelle des six runs sur les quatre métriques.}
+
+La vue graphique rend le choix évident : la barre du boosting domine sur
+\texttt{f1\_generique}, et le panneau \texttt{duree\_entrainement\_s} montre ce
+que coûte ce gain --- deux ordres de grandeur de temps d'entraînement.
+
+%================ PHASE C ================
+\FloatBarrier\section{Phase C --- Un pipeline reproductible avec règle de validation}
+
+\subsection{Trois étapes, des réglages hors du code}
+
+Le travail est découpé en trois scripts indépendants, qui communiquent par des
+fichiers :
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Étape} & \textbf{Lit} & \textbf{Écrit}\\
+\midrule
+\texttt{src/preparer.py}  & le XLSX brut & \texttt{data/prepare/train.csv} et \texttt{test.csv}\\
+\texttt{src/entrainer.py} & \texttt{train.csv} & \texttt{models/modele.pkl}\\
+\texttt{src/evaluer.py}   & le modèle et \texttt{test.csv} & \texttt{reports/metrics.json}, \texttt{reports/confusion.png}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tous les réglages --- découpage, algorithme, hyperparamètres, seuil, adresses ---
+sont dans \texttt{params.yaml}. \textbf{Changer d'algorithme ne demande de
+toucher à aucune ligne de code} : on remplace la valeur de la clé
+\texttt{algorithme}, parmi six valeurs, dont deux bons réglages
+sélectionnables (\texttt{boosting}, \texttt{arbre}) et un faible
+(\texttt{bayes}) qui sert à démontrer le refus.
+
+\subsection{Le pipeline accepté}
+
+\capture{../projet-medicaments/captures/png/C1-pipeline-accepte.png}{0.98}
+{\texttt{python pipeline.py} avec \texttt{algorithme: boosting} : un run parent, trois runs enfants, la règle de validation, l'enregistrement au registre et la signature du modèle.}
+
+\begin{controle}
+\small
+L'étape de préparation annonce \textbf{4\,437 lignes d'entraînement} et
+\textbf{1\,480 lignes de test}. Le F1 obtenu est \textbf{0,8025}, supérieur au
+seuil de 0,75 : le modèle est accepté et le registre
+\texttt{medicament-generique} est créé \textbf{en version 1}. La signature
+compte \textbf{neuf entrées de type \texttt{double}} et \textbf{une sortie de
+type \texttt{long}}.
+\end{controle}
+
+Le F1 du pipeline (0,8025) diffère de trois millièmes de celui de la
+comparaison (0,7986) : la comparaison travaille en mémoire, le pipeline passe
+par un aller-retour en CSV dont l'arrondi décale quelques valeurs à la
+frontière des bacs de l'histogramme du boosting. Sans portée, mais autant
+l'expliquer que le dissimuler.
+
+\subsection{Le refus volontaire}
+
+\capture{../projet-medicaments/captures/png/C2-pipeline-refuse.png}{0.98}
+{Le même pipeline avec \texttt{algorithme: bayes}. Le F1 de 0,6698 est sous le seuil : rien n'entre au registre et le programme se termine avec le code de sortie \textbf{1}.}
+
+C'est le garde-fou. Le run existe toujours dans MLflow --- on garde la trace d'un
+échec --- mais il porte les tags \texttt{validation: refuse} et
+\texttt{raison\_refus: f1\_generique=0.6698 < 0.75} ; aucun modèle n'est
+enregistré et le code de sortie non nul signale l'échec à l'appelant.
+
+\capture{../projet-medicaments/captures/ui/C8-runs-imbriques.png}{1.0}
+{Expérience \texttt{medicaments-pipeline} : les trois runs parents dépliés, chacun avec ses trois enfants \texttt{preparer}, \texttt{entrainer}, \texttt{evaluer}. Le run \texttt{pipeline-bayes} porte la croix rouge et n'a aucun modèle associé.}
+
+Cette capture résume la phase : deux pipelines acceptés, rattachés au modèle
+\texttt{medicament-generique}, et un pipeline refusé, en échec, sans modèle.
+
+\capture{../projet-medicaments/captures/ui/C9-run-parent.png}{1.0}
+{Page du run parent \texttt{pipeline-boosting} : cinq métriques, huit paramètres, les tags \texttt{validation: accepte} et \texttt{jeu\_de\_donnees}, les trois runs enfants et le modèle enregistré en version 1.}
+
+\capture{../projet-medicaments/captures/ui/C10-artefacts-confusion.png}{1.0}
+{Onglet \emph{Artifacts} du run parent : la matrice de confusion journalisée avec \texttt{metrics.json} et la copie de \texttt{params.yaml}.}
+
+Sur les 1\,480 lignes de test : \textbf{604} princeps et \textbf{587}
+génériques bien classés, contre \textbf{154} princeps pris pour des génériques
+et \textbf{135} l'inverse. Les deux erreurs sont de même ampleur : le modèle ne
+favorise aucune classe, ce que confirment une précision (0,792) et un rappel
+(0,813) proches.
+
+\subsection{Le point d'entrée standard \texttt{MLproject}}
+
+\capture{../projet-medicaments/captures/png/C3-mlflow-run.png}{0.98}
+{\texttt{mlflow run . -P algorithme=arbre --experiment-name medicaments-pipeline --env-manager local} : le pipeline complet relancé par la commande standard, sans créer de nouvel environnement.}
+
+\begin{controle}
+\small
+La commande se termine par une ligne contenant \textbf{\og succeeded\fg{}}. Le modèle
+est enregistré en \textbf{version 2}. L'option \texttt{-P algorithme=arbre},
+déclarée dans \texttt{MLproject}, permet de choisir l'algorithme sans toucher
+ni au code ni à \texttt{params.yaml} : c'est l'un des défis bonus.
+\end{controle}
+%================ PHASE D ================
+\FloatBarrier\section{Phase D --- Signature, registre, alias, service}
+
+\subsection{La signature du modèle}
+
+\capture{../projet-medicaments/captures/png/D1-dossier-modele-signature.png}{1.0}
+{Contenu du dossier du modèle de production et extrait du fichier \texttt{MLmodel} contenant la signature.}
+
+\begin{controle}
+\small
+La signature compte \textbf{neuf entrées}, autant que de variables, toutes de
+type \texttt{double}, et \textbf{une sortie de type \texttt{long}} nommée
+\texttt{generique}. Le dossier contient le modèle au format
+\texttt{model.skops}, un \texttt{input\_example.json} et un
+\texttt{serving\_input\_example.json} : le serveur sait donc exactement ce
+qu'il doit recevoir.
+\end{controle}
+
+Pour obtenir une sortie \texttt{long} et non un tenseur, les prédictions sont
+passées à \texttt{infer\_signature} comme série pandas d'entiers
+\texttt{int64}, et l'exemple d'entrée converti en \texttt{float64}. C'est cette
+discipline de typage qui permet au serveur de rejeter les requêtes mal formées.
+
+\subsection{Deux versions, deux alias}
+
+\capture{../projet-medicaments/captures/png/D2-registre-promotion-retour.png}{0.98}
+{\texttt{python src/registre.py} : état du registre, pose des alias, prédiction sur deux médicaments réels, promotion de la candidate, puis retour arrière.}
+
+Le script déroule cinq étapes, toutes visibles sur la capture :
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item il liste les deux versions avec leur F1 lu dans le run d'origine
+  (version 1, boosting, 0,8025 ; version 2, arbre, 0,7735) ;
+\item il pose \texttt{production} sur la meilleure et \texttt{staging} sur
+  l'autre, et écrit une description sur chacune ;
+\item il prédit pour deux médicaments réels du jeu de test, \textbf{IMIDAZOL}
+  (fluconazole, 27,00 DH, générique) et \textbf{MOTI LYO} (dompéridone,
+  53,00 DH, princeps) : la réponse \texttt{[1, 0]} est la vérité terrain ;
+\item il simule une promotion : l'alias \texttt{production} passe sur la
+  candidate. La ligne de sortie montre que c'est désormais le run
+  \texttt{8676aa3b} qui répond, alors que c'était \texttt{140b56c6} ;
+\item il revient en arrière, et c'est de nouveau \texttt{140b56c6} qui répond.
+\end{enumerate}
+
+\begin{remarque}
+\small
+\textbf{Le code de chargement n'a pas changé d'une ligne.} Il demande toujours
+\texttt{models:/medicament-generique@production}. Ce qui a changé est
+uniquement la cible de l'alias, côté registre. C'est tout l'intérêt des alias :
+l'application ignore quelle version elle consomme.
+\end{remarque}
+
+\capture{../projet-medicaments/captures/ui/D6-registre-modele.png}{1.0}
+{Le modèle \texttt{medicament-generique} dans l'interface : deux versions, chacune avec son alias et sa description.}
+
+\subsection{Le modèle servi en HTTP}
+
+\begin{figure}[htbp]\centering
+\begin{minipage}{0.49\textwidth}\centering\includegraphics[width=\textwidth]{../projet-medicaments/captures/png/D3-serveur-modele.png}\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}\centering\includegraphics[width=\textwidth]{../projet-medicaments/captures/png/D4-requete-valide.png}\end{minipage}
+\caption{À gauche : \texttt{mlflow models serve} expose le modèle de production sur le port 8000. À droite : la requête valide portant les deux médicaments réels, au format \texttt{dataframe\_split}.}
+\end{figure}
+
+\begin{controle}
+\small
+La requête valide renvoie exactement \texttt{\{"predictions": [1, 0]\}} :
+le générique est reconnu comme générique, le princeps comme princeps.
+\end{controle}
+
+\capture{../projet-medicaments/captures/png/D5-requete-invalide.png}{1.0}
+{Requête volontairement invalide : deux colonnes au lieu de neuf, et la chaîne \og gratuit\fg{} à la place d'un prix.}
+
+Le serveur répond \textbf{HTTP 400} avec un message qui nomme le problème :
+\emph{\og Data is not compatible with model signature. Failed to convert column
+ppv to type float64 \ldots could not convert string to float: 'gratuit'\fg{}}.
+Deux points importants : \textbf{le modèle n'est jamais appelé}, c'est la
+signature qui arrête la requête en amont ; et le message désigne la colonne
+fautive et le type attendu, donc l'appelant peut corriger sans deviner.
+
+%================ BONUS ================
+\FloatBarrier\section{Défis bonus}
+
+\subsection{Mesurer l'apport d'une variable construite}
+
+Nous avons relancé la comparaison complète en retirant, une à une, les deux
+variables calculées par groupe de molécule. Les runs sont tracés dans une
+expérience dédiée \texttt{medicaments-exploration-bonus}.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.88\textwidth]{../projet-medicaments/captures/png/B5-bonus-apport-variable.png}
+\caption{Comparaison sans \texttt{nb\_presentations\_dci}, puis sans \texttt{ratio\_ppv\_median\_dci}.}
+\end{figure}
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Algorithme} & \textbf{Complet} & \textbf{Sans \texttt{nb\_pres.}} & \textbf{Écart} & \textbf{Sans \texttt{ratio\_ppv}} & \textbf{Écart}\\
+\midrule
+boosting   & 0,7986 & 0,7362 & $-0{,}0624$ & 0,7877 & $-0{,}0109$\\
+arbre      & 0,7735 & 0,7209 & $-0{,}0526$ & 0,7716 & $-0{,}0019$\\
+knn        & 0,7391 & 0,7073 & $-0{,}0318$ & 0,7497 & $+0{,}0106$\\
+logistique & 0,7246 & 0,6990 & $-0{,}0256$ & 0,7279 & $+0{,}0033$\\
+svm        & 0,7217 & 0,7010 & $-0{,}0207$ & 0,7218 & $+0{,}0001$\\
+bayes      & 0,6698 & 0,6686 & $-0{,}0012$ & 0,6698 & $\pm0{,}0000$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le verdict est net : \texttt{nb\_presentations\_dci} est \textbf{la} variable
+qui fait le projet. Sans elle le meilleur algorithme tombe à 0,7362 et
+\textbf{aucun des six n'atteint plus le seuil} --- le pipeline refuserait tout.
+Son apport croît avec la capacité de l'algorithme à l'exploiter : $-0{,}062$
+pour le boosting contre $-0{,}001$ pour le bayésien naïf, qui suppose les
+variables indépendantes et ne peut donc pas la croiser avec le prix.
+\texttt{ratio\_ppv\_median\_dci}, elle, n'apporte presque rien aux modèles
+simples et coûte même un peu au \textit{k}-NN : seul le boosting en tire
+quelque chose.
+
+\subsection{Un découpage plus honnête, par molécule}
+
+Le fichier contient des lignes presque identiques : même médicament, même
+molécule, même prix, déclinés en plusieurs conditionnements. Un découpage
+aléatoire sépare ces jumelles entre entraînement et test. Nous avons refait
+l'évaluation avec un \texttt{GroupShuffleSplit} sur \texttt{DCI1}, qui garde
+toutes les présentations d'une molécule du même côté.
+
+\capture{../projet-medicaments/captures/png/B6-bonus-decoupage-par-molecule.png}{1.0}
+{Comparaison des deux découpages : aléatoire (4\,437\,/\,1\,480) et par molécule (4\,577\,/\,1\,340, 284 molécules au test, aucune partagée).}
+
+\begin{center}
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Algorithme} & \textbf{F1 aléatoire} & \textbf{F1 par molécule} & \textbf{Écart}\\
+\midrule
+logistique & 0,7246 & 0,7359 & $+0{,}0114$\\
+knn        & 0,7391 & 0,7125 & $-0{,}0265$\\
+arbre      & 0,7735 & 0,7077 & $-0{,}0658$\\
+\textbf{boosting} & \textbf{0,7986} & \textbf{0,6970} & $\mathbf{-0{,}1017}$\\
+svm        & 0,7217 & 0,6797 & $-0{,}0420$\\
+bayes      & 0,6698 & 0,6255 & $-0{,}0444$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Commentaire.} Le boosting perd dix points, l'arbre près de sept, la
+régression logistique en gagne un. Plus un modèle mémorise les cas
+particuliers, plus il profite de la fuite entre présentations d'une même
+molécule, et plus il chute quand on la supprime ; la régression logistique, qui
+ne mémorise rien, y est insensible. Conséquence pratique : \textbf{le F1 de
+0,80 de la phase C est optimiste}, la performance attendue sur une molécule
+jamais vue est plutôt de \textbf{0,70}. Le seuil de 0,75 reste un bon garde-fou
+de non-régression entre deux réglages comparés sur le même découpage, mais ce
+n'est pas une promesse de performance en production.
+
+\subsection{Choix de l'algorithme en ligne de commande}
+
+Le fichier \texttt{MLproject} déclare un paramètre \texttt{algorithme}, utilisé
+dans la capture de la section précédente avec \texttt{mlflow run . -P
+algorithme=arbre}. Laissé vide, c'est la valeur de \texttt{params.yaml} qui
+s'applique.
+%================ DIFFICULTÉS ================
+\FloatBarrier\section{Difficultés rencontrées}
+\label{sec:difficultes}
+
+Chaque difficulté est donnée avec son message d'erreur réel, sa cause et la
+correction appliquée.
+
+\subsection{Types non approuvés au format skops}
+
+\capture{../projet-medicaments/captures/png/C4-erreur-skops.png}{0.70}
+{Première exécution du pipeline : le modèle est entraîné et évalué, mais l'enregistrement échoue.}
+
+\textbf{Message.} \texttt{MlflowException: The saved sklearn model references
+untrusted types [\ldots] Untrusted types found in the file:
+['sklearn.ensemble.\_hist\_gradient\_boosting.predictor.TreePredictor'].}
+
+\textbf{Cause.} Depuis la version 3.16, MLflow enregistre les modèles
+scikit-learn au format \texttt{skops} et non plus par \texttt{pickle}, et
+\texttt{skops} refuse par défaut les types qui stockent des indices de
+n\oe{}uds bruts : un fichier malveillant pourrait y placer des indices hors
+bornes et faire planter le processus à la prédiction.
+
+\textbf{Correction.} Le message nomme lui-même le paramètre à ajouter
+(\texttt{skops\_trusted\_types}) et le type à déclarer. Nous déclarons ce type
+dans \texttt{params.yaml}, et uniquement celui-là --- plus
+\texttt{sklearn.tree.\_tree.Tree} au passage à l'arbre de décision. Approuver
+en bloc tout ce que \texttt{skops} signale aurait été plus rapide et beaucoup
+plus dangereux.
+
+\subsection{\texttt{mlflow run} : \texttt{python} introuvable}
+
+\textbf{Message} : \texttt{bash: python: command not found}.
+\textbf{Cause} : \texttt{MLproject} lance \texttt{python pipeline.py} dans un
+sous-shell et, sans environnement virtuel activé, seul \texttt{python3} existe
+sur macOS. \textbf{Correction} : activer \texttt{.venv} avant \texttt{mlflow
+run}.
+
+\subsection{\texttt{mlflow run} : conflit d'expérience}
+
+\textbf{Message} : \texttt{Cannot start run [\ldots] because active experiment
+ID does not match environment run ID}. \textbf{Cause} : \texttt{mlflow run}
+crée lui-même le run parent et impose son expérience par variables
+d'environnement, alors que \texttt{pipeline.py} appelait
+\texttt{set\_experiment()}. \textbf{Correction} : le script détecte la
+variable \texttt{MLFLOW\_RUN\_ID} ; si elle existe, il ne choisit pas
+d'expérience et reprend le run déjà ouvert. Le même fichier marche donc dans
+les deux modes.
+
+\subsection{\texttt{mlflow run} : paramètre déjà journalisé}
+
+\textbf{Message} : \texttt{INVALID\_PARAMETER\_VALUE: Changing param values is
+not allowed. Params were already logged='[\{'key': 'algorithme',
+'old\_value': "''", 'new\_value': 'arbre'\}]'}
+
+\textbf{Cause.} \texttt{mlflow run} journalise automatiquement les paramètres
+déclarés dans \texttt{MLproject} ; le pipeline rejournalisait ensuite la clé
+\texttt{algorithme} avec une autre valeur. MLflow interdit de changer la valeur
+d'un paramètre déjà écrit, et c'est sain : un paramètre doit être immuable pour
+un run donné. \textbf{Correction} : avant d'écrire, le pipeline lit les
+paramètres déjà présents et n'écrit que les clés absentes.
+
+\subsection{\texttt{mlflow models serve} : \texttt{uvicorn} introuvable}
+
+Même cause que la difficulté 2 : la commande de service lance
+\texttt{exec uvicorn \ldots} dans un sous-shell, qui ne voit pas le
+\texttt{.venv}. Correction identique : activer l'environnement avant de servir.
+
+\subsection{Ports occupés}
+
+Le port 5000 demandé est pris sur macOS par le \textbf{Récepteur AirPlay} du
+Centre de contrôle, qui écoute en permanence sur \texttt{*:5000} ; le 5001
+l'était par le serveur MLflow des TP précédents, pointant sur une autre base.
+Nous avons retenu le \textbf{port 5002} pour un serveur unique servant toutes
+les expériences et le registre de ce projet. Le modèle servi reste bien sur le
+port \textbf{8000}.
+
+\subsection{Ce que la mécanique du refus nous a appris}
+
+Lors de la première capture du pipeline refusé, le terminal affichait un code
+de sortie 0 alors que le modèle avait bien été refusé : la sortie passait dans
+un \texttt{grep}, et c'est le code du \texttt{grep} qui était lu. Nous avons
+ajouté \texttt{setopt pipefail} à l'outil de capture. L'anecdote est
+instructive : un garde-fou ne vaut que si l'on vérifie le signal qu'il émet.
+
+%================ QUESTIONS ================
+\FloatBarrier\section{Réponses aux questions de réflexion}
+
+\subsection*{1. Pourquoi la régression logistique échoue-t-elle ici alors que les méthodes à base d'arbres réussissent ?}
+
+Nos chiffres : 0,7246 pour la régression logistique contre 0,7986 pour le
+boosting, soit sept points d'écart. L'explication tient à la nature des
+variables.
+
+La régression logistique cherche une frontière \textbf{linéaire} dans l'espace
+des variables, et suppose donc que chaque variable pousse vers \og générique\fg{}
+toujours dans le même sens et avec la même force. Or ce n'est pas ainsi que le
+marché fonctionne. Être cher ne rend pas princeps dans l'absolu : un générique
+de molécule onéreuse coûte plus cher qu'un princeps de paracétamol. Ce qui
+compte est le prix \emph{relatif à sa molécule}, croisé avec le nombre de
+concurrents sur cette molécule. C'est une \textbf{interaction} entre
+variables, que le modèle linéaire ne peut pas représenter sans qu'on la lui
+fabrique explicitement.
+
+S'ajoute la forme des distributions : les prix s'étalent de 5 DH à 38\,480 DH,
+de façon très asymétrique, et \texttt{nb\_presentations\_dci} va de 1 à 157.
+Un arbre découpe par seuils, il est donc insensible à l'échelle et à
+l'asymétrie, et il capte naturellement les effets de seuil (\og au-delà de 20
+présentations de la même molécule, la probabilité de générique bascule\fg{}). La
+régression logistique, même standardisée, doit faire passer tout cela par une
+somme pondérée.
+
+Le bayésien naïf, dernier du classement avec 0,6698, confirme l'analyse par
+l'absurde : il suppose les variables \textbf{indépendantes}, hypothèse encore
+plus fausse ici, et s'effondre à 0,51 de précision.
+
+\subsection*{2. Votre meilleure variable construite utilise-t-elle une information disponible pour un médicament entièrement nouveau ? Qu'est-ce que cela implique en production ?}
+
+\textbf{Non, pas entièrement.} \texttt{nb\_presentations\_dci} compte les
+présentations partageant la même molécule \emph{dans le référentiel}. Elle
+n'est donc pas une propriété du médicament seul : c'est une propriété de son
+voisinage dans le fichier.
+
+Deux cas se distinguent. Si le médicament appartient à une molécule déjà
+présente, la variable est calculable au moment de la prédiction, à partir du
+référentiel courant. Mais si la molécule est entièrement nouvelle, la valeur
+vaut 1 --- et le modèle y verra le signal d'un princeps. Ce qui, en l'occurrence,
+est très souvent juste : une molécule nouvelle arrive par son princeps. Le
+modèle a donc appris une régularité réelle du marché, pas un artefact.
+
+Les implications en production sont concrètes :
+\begin{itemize}[leftmargin=1.2em,itemsep=2pt]
+\item le service ne peut pas se contenter de la fiche du médicament, il lui
+  faut \textbf{le référentiel au moment de la prédiction} pour recalculer la
+  variable de groupe ;
+\item ce référentiel doit être \textbf{versionné et daté} au même titre que le
+  modèle, sinon la même requête donnera deux réponses différentes à deux dates
+  différentes, sans qu'on puisse l'expliquer ;
+\item il y a un \textbf{risque de fuite temporelle} : à l'entraînement, la
+  variable a été calculée sur le référentiel complet de 2014, donc en partie
+  sur l'avenir de chaque ligne. En production, on ne disposera que du passé.
+  Une évaluation rigoureuse devrait recalculer la variable à la date de chaque
+  ligne.
+\end{itemize}
+
+\subsection*{3. Le fichier contient des lignes presque identiques. Quel risque pour un découpage aléatoire, et comment le mesurer ?}
+
+Le risque est une \textbf{fuite d'information entre entraînement et test}. Deux
+conditionnements du même médicament ont la même molécule, des prix voisins et
+la même étiquette. Tirés au hasard, l'un part à l'entraînement, l'autre au
+test : le modèle n'a pas besoin de généraliser, il lui suffit de reconnaître un
+cas déjà vu. Le F1 mesuré est alors une mesure de mémorisation, pas de
+généralisation.
+
+La mesure est celle du défi bonus : refaire l'évaluation avec un
+\texttt{GroupShuffleSplit} groupé sur \texttt{DCI1}, puis comparer. Chez nous,
+le boosting passe de \textbf{0,7986 à 0,6970}, soit \textbf{dix points de
+fuite}. L'ampleur de l'écart est elle-même l'indicateur : plus il est grand,
+plus le score initial était illusoire.
+
+\subsection*{4. Que se serait-il passé, dans une chaîne automatisée, si le pipeline refusé s'était terminé avec le code de sortie 0 ?}
+
+La chaîne aurait conclu que l'étape a réussi, et serait passée à la suivante :
+publication d'une image, bascule d'un alias, déploiement. Un orchestrateur
+(GitHub Actions, GitLab CI, Airflow, \texttt{make}) ne lit ni nos jolis
+messages ni les tags MLflow --- \textbf{il lit le code de sortie}. Un refus
+silencieux est pire que pas de garde-fou du tout, parce qu'il donne l'illusion
+du contrôle : le tag \texttt{validation: refuse} existerait bien dans MLflow,
+mais personne ne le regarderait, puisque la chaîne serait verte.
+
+C'est pourquoi notre pipeline fait les deux : il journalise le refus et sa
+raison pour l'humain qui enquêtera, \emph{et} il sort avec le code 1 pour la
+machine qui décide.
+
+\subsection*{5. Lors du retour arrière, qu'est-ce qui a changé côté serveur et qu'est-ce qui n'a pas changé côté application ?}
+
+\textbf{Côté serveur}, une seule chose a changé : la cible de l'alias
+\texttt{production} dans le registre, qui est repassée de la version 2 à la
+version 1. Par symétrie, \texttt{staging} est revenu sur la version 2. Les deux
+versions, leurs artefacts et leurs runs d'origine sont restés intacts : rien
+n'a été supprimé ni réécrit, et l'historique du registre garde la trace des
+deux mouvements.
+
+\textbf{Côté application}, rien n'a changé. Le code demande toujours
+\texttt{models:/medicament-generique@production}. Aucune recompilation, aucun
+redéploiement du client, aucune variable à mettre à jour. La capture le prouve :
+seule la ligne \og répond le modèle du run \ldots\fg{} change, parce que le script
+affiche volontairement l'identifiant de la version qui répond.
+
+Une nuance honnête, que nous avons constatée : le serveur de scoring
+\texttt{mlflow models serve} \textbf{résout l'alias au démarrage}. Il faut donc
+le relancer pour qu'il serve la nouvelle version. L'alias évite de modifier le
+code du client, pas de redémarrer le service --- c'est une autre conversation, qui
+relève du déploiement.
+
+\subsection*{6. Les données datent de 2014. Citez deux raisons concrètes pour lesquelles ce modèle se dégraderait sur le référentiel d'aujourd'hui, et dites comment vous le détecteriez.}
+
+\textbf{Raison 1 --- les prix ont bougé.} Depuis 2014, le Maroc a mené plusieurs
+vagues de baisse réglementaire des prix des médicaments, et les bases de
+remboursement ont été révisées. Nos trois variables de prix et les deux ratios
+qui en dérivent sont donc décalés : un prix qui signalait un princeps en 2014
+peut correspondre à un générique aujourd'hui. Le modèle appliquerait des
+seuils appris sur une échelle de prix qui n'existe plus.
+
+\textbf{Raison 2 --- la composition du marché a changé.} La part des génériques a
+fortement augmenté, de nouvelles molécules sont arrivées et d'anciennes sont
+tombées dans le domaine public. \texttt{nb\_presentations\_dci}, notre variable
+la plus importante, change donc de distribution : des molécules qui avaient
+deux présentations en 2014 en ont vingt aujourd'hui. Et comme c'est la variable
+qui porte l'essentiel du signal, le modèle est précisément vulnérable là où il
+est le plus fort.
+
+\textbf{Comment le détecter.} Trois dispositifs, du moins coûteux au plus
+coûteux :
+\begin{itemize}[leftmargin=1.2em,itemsep=2pt]
+\item \textbf{surveiller les entrées} : comparer, à chaque rafraîchissement du
+  référentiel, la distribution de chaque variable à celle du jeu
+  d'entraînement (test de Kolmogorov–Smirnov ou indice PSI), et alerter au-delà
+  d'un seuil. Cela ne demande aucune étiquette ;
+\item \textbf{surveiller les sorties} : suivre la proportion de prédictions
+  \og générique\fg{}. Elle devrait rester proche de la proportion réelle de
+  génériques dans le référentiel, qui est elle, connue et publiée. Un écart
+  croissant est un signal fort ;
+\item \textbf{réétiqueter un échantillon} : tirer quelques centaines de lignes
+  du référentiel courant, dont on connaît la vraie classe, et recalculer le F1.
+  C'est la seule mesure qui ne se discute pas, et c'est aussi la seule qui
+  coûte du travail humain.
+\end{itemize}
+Les deux premiers dispositifs tournent en continu ; le troisième sert à
+trancher quand les deux premiers alertent.
+%================ ANNEXE ================
+\FloatBarrier\section{Annexe}
+
+\subsection{Arborescence du projet}
+
+\begin{lstlisting}[language=bash,numbers=none]
+projet-medicaments/
+  data/brut/ref-des-medicaments-cnops-2014.xlsx   le fichier telecharge, jamais modifie
+  data/prepare/train.csv, test.csv                produits par l'etape de preparation
+  src/preparation.py    la fonction unique de preparation (brut -> numerique)
+  src/explorer.py       phase A : exploration
+  src/modeles.py        catalogue des six algorithmes
+  src/comparer.py       phase B : comparaison, un run par algorithme
+  src/preparer.py, entrainer.py, evaluer.py   phase C : les trois etapes
+  src/registre.py       phase D : versions, alias, promotion, retour arriere
+  src/decoupage_groupe.py  bonus : decoupage par molecule
+  models/ reports/      le modele, metrics.json, confusion.png, requetes HTTP
+  captures/ outils/     sorties archivees, captures d'ecran, scripts de capture
+  params.yaml           tous les reglages
+  pipeline.py           enchaine les trois etapes et applique la regle de validation
+  MLproject             point d'entree standard
+  requirements.txt      dependances
+\end{lstlisting}
+
+\subsection{Relancer le projet en trois commandes}
+
+\begin{lstlisting}[language=bash,numbers=none]
+# 1. installer les dependances
+python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+
+# 2. demarrer le serveur de suivi (terminal dedie)
+mlflow server --backend-store-uri sqlite:///mlflow.db \
+              --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5002
+
+# 3. executer le pipeline complet
+mlflow run . --experiment-name medicaments-pipeline --env-manager local
+\end{lstlisting}
+
+Puis, pour la phase D : \texttt{python src/registre.py} et
+\texttt{mlflow models serve -m "models:/medicament-generique@production" -p 8000 --env-manager local}.
+
+\subsection{\texttt{params.yaml} --- tous les réglages}
+\lstinputlisting[language=bash,numbers=none]{../projet-medicaments/params.yaml}
+
+\subsection{\texttt{MLproject}}
+\lstinputlisting[language=bash,numbers=none]{../projet-medicaments/MLproject}
+
+\subsection{Reste du code}
+
+Le code complet --- \texttt{preparation.py} (la fonction unique de préparation),
+\texttt{pipeline.py}, \texttt{modeles.py}, \texttt{explorer.py},
+\texttt{comparer.py}, \texttt{preparer.py}, \texttt{entrainer.py},
+\texttt{evaluer.py}, \texttt{registre.py}, \texttt{decoupage\_groupe.py} et
+les scripts de capture de \texttt{outils/} --- est fourni dans l'archive
+\texttt{projet-medicaments.zip} remise avec ce document, sans environnement
+virtuel, sans \texttt{mlflow.db} ni \texttt{mlartifacts/}.
+
+\end{document}

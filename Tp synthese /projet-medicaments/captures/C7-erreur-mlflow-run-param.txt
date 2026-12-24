@@ -1,0 +1,54 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % source .venv/bin/activate; sed -n "/^algorithme:/p" params.yaml; mlflow run . --experiment-name medicaments-pipeline --env-manager local 2>&1 | grep -vE "View run|View experiment|UserWarning|warnings.warn|Hint: Inferred"
+algorithme: arbre
+2026/10/09 10:59:15 INFO mlflow.projects.utils: === Created directory /var/folders/s1/qw1n9vl17pb2b6bw_07yr3r40000gn/T/tmprvb6b407 for downloading remote URIs passed to arguments of type 'path' ===
+2026/10/09 10:59:15 INFO mlflow.projects.backend.local: === Running command 'python pipeline.py' in run with ID '961eb98f042b47febb00c5d842a64e40' === 
+run parent : 961eb98f042b47febb00c5d842a64e40
+
+=== etape : preparer ===
+[preparer] lignes d'entrainement : 4437
+[preparer] lignes de test        : 1480
+[preparer] variables             : 9
+[preparer] ecrit data/prepare/train.csv et data/prepare/test.csv
+
+=== etape : entrainer ===
+[entrainer] algorithme  : arbre (arbre de decision seul)
+[entrainer] hyperparam. : {'max_depth': 8, 'min_samples_leaf': 5}
+[entrainer] duree       : 0.03 s
+[entrainer] ecrit models/modele.pkl
+
+=== etape : evaluer ===
+[evaluer] f1_generique           0.7735099337748345
+[evaluer] precision_generique    0.7411167512690355
+[evaluer] rappel_generique       0.8088642659279779
+[evaluer] lignes_test            1480
+[evaluer] ecrit reports/metrics.json et reports/confusion.png
+Traceback (most recent call last):
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/pipeline.py", line 116, in <module>
+    main()
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/pipeline.py", line 62, in main
+    mlflow.log_params({
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/tracking/fluent.py", line 1433, in log_params
+    return MlflowClient().log_batch(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/tracking/client.py", line 2747, in log_batch
+    return self._tracking_client.log_batch(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/telemetry/track.py", line 30, in wrapper
+    result = func(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/tracking/_tracking_service/client.py", line 568, in log_batch
+    self.store.log_batch(
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/store/tracking/rest_store.py", line 1453, in log_batch
+    self._call_endpoint(LogBatch, req_body)
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/store/tracking/rest_store.py", line 269, in _call_endpoint
+    return call_endpoint(
+           ^^^^^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/utils/rest_utils.py", line 673, in call_endpoint
+    response = verify_rest_response(
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/utils/rest_utils.py", line 380, in verify_rest_response
+    raise RestException(json.loads(response.text))
+mlflow.exceptions.RestException: INVALID_PARAMETER_VALUE: Changing param values is not allowed. Params were already logged='[{'key': 'algorithme', 'old_value': "''", 'new_value': 'arbre'}]' for run ID='961eb98f042b47febb00c5d842a64e40'.
+2026/10/09 10:59:23 ERROR mlflow.cli: === Run (ID '961eb98f042b47febb00c5d842a64e40') failed ===
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+1

@@ -1,0 +1,131 @@
+cd "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/TP4/tp-mlops"
+source .venv/bin/activate
+
+git rev-parse --show-toplevel
+dvc --version
+
+mkdir -p /tmp/dvcstore
+dvc remote add -d -f local /tmp/dvcstore
+dvc remote list
+
+du -sh .git
+
+python - << 'EOF'
+import pandas as pd
+df = pd.read_csv('data/transactions.csv')
+gros = pd.concat([df] * 400, ignore_index=True)
+gros.to_csv('data/gros.csv', index=False)
+print('gros.csv :', len(gros), 'lignes')
+EOF
+
+du -h data/gros.csv
+git add -f data/gros.csv && git commit -m 'test: gros fichier'
+du -sh .git
+
+git reset --hard HEAD~1 && rm -f data/gros.csv
+du -sh .git
+
+dvc add data/transactions.csv
+cat data/transactions.csv.dvc
+ls -l data/transactions.csv.dvc
+ls -lh data/transactions.csv
+
+git add data/transactions.csv.dvc data/.gitignore
+git commit -m 'data: jeu de donnees v1'
+git tag v1
+dvc push
+find /tmp/dvcstore -type f
+
+head -2 data/transactions.csv
+
+python - << 'EOF'
+import pandas as pd
+df = pd.read_csv('data/transactions.csv')
+df['montant'] = (df['montant'] * 1.3).round(2)
+df.to_csv('data/transactions.csv', index=False)
+print('nouvelle collecte :', len(df), 'lignes')
+EOF
+
+dvc status
+dvc add data/transactions.csv
+cat data/transactions.csv.dvc
+git add data/transactions.csv.dvc && git commit -m 'data: jeu de donnees v2'
+git tag v2 && dvc push
+find /tmp/dvcstore -type f
+
+git checkout v1 && dvc checkout
+head -2 data/transactions.csv
+
+git checkout main && dvc checkout
+head -2 data/transactions.csv
+
+git rm -r --cached data/prepare
+git commit -m 'chore: data/prepare passe sous controle DVC'
+
+cat > dvc.yaml << 'EOF'
+stages:
+  preparer:
+    cmd: python src/preparer.py
+    deps: [src/preparer.py, data/transactions.csv]
+    params: [preparation.test_size]
+    outs: [data/prepare]
+  entrainer:
+    cmd: python src/entrainer.py
+    deps: [src/entrainer.py, data/prepare]
+    params: [entrainement.n_estimators, entrainement.max_depth]
+    outs: [models/model.pkl]
+  evaluer:
+    cmd: python src/evaluer.py
+    deps: [src/evaluer.py, models/model.pkl, data/prepare]
+    metrics:
+      - reports/metrics.json:
+          cache: false
+EOF
+
+dvc repro
+dvc dag
+git add dvc.yaml dvc.lock data/.gitignore reports/metrics.json
+git commit -m 'pipeline: trois etapes decrites dans dvc.yaml'
+dvc push
+
+dvc repro
+
+grep -A3 entrainement params.yaml
+
+sed -i '' 's/max_depth: 20/max_depth: 6/' params.yaml
+grep -A3 entrainement params.yaml
+
+dvc repro
+dvc metrics show
+
+git add params.yaml dvc.lock reports/metrics.json
+git commit -m 'exp: max_depth 20 -> 6'
+dvc push
+
+dvc exp run -S entrainement.max_depth=8
+dvc exp run -S entrainement.max_depth=16
+dvc exp run -S entrainement.n_estimators=600 -S entrainement.max_depth=20
+
+dvc exp show --only-changed --drop 'Created'
+dvc metrics diff HEAD
+git log --oneline -3
+
+md5 -r data/transactions.csv
+
+dvc push && git add . && git commit -m 'pipeline DVC complet' && git tag v3
+
+DEPOT="$PWD"
+rm -rf /tmp/tp-mlops-collegue
+cd /tmp && git clone "$DEPOT" tp-mlops-collegue && cd tp-mlops-collegue
+
+ls data/
+dvc pull
+ls -l data/transactions.csv
+md5 -r data/transactions.csv
+dvc repro
+
+cd "$DEPOT"
+pwd
+
+git reflog expire --expire=now --all && git gc --prune=now
+du -sh .git

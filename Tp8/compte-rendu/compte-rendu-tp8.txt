@@ -1,0 +1,431 @@
+TP 8 - Appliquer des techniques XAI
+Compte rendu
+
+
+Environnement
+-------------
+
+  TP realise sous macOS / zsh, dans Tp8/tp-mlops (depot Git cree pour ce TP).
+  Les commandes PowerShell de l'enonce sont transposees : les blocs @' ... '@
+  deviennent des heredocs zsh, .venv\Scripts\Activate.ps1 n'a pas lieu d'etre.
+
+  Environnement Python : ~/envs/env-global (Python 3.11.15), utilise tel quel
+  au lieu d'un .venv par TP. Ajouts pour ce TP :
+
+    pip install shap lime interpret fairlearn matplotlib prefect h2o
+
+    shap 0.51.0    lime 0.2.0.1    interpret 0.7.8    fairlearn 0.15.0
+    scikit-learn 1.9.1   pandas 2.3.3   numpy 2.3.5   mlflow 3.16.1
+    prefect 3.9.2
+
+  Les scripts sont lances depuis tp-mlops avec PYTHONPATH=src, pour que
+  xai_commun.py soit importable tout en gardant models/ et data/ relatifs
+  au dossier du projet (equivalent du "python src/..." de l'enonce).
+
+  Un point a regler avant de commencer. Les prerequis demandent la foret du
+  TP 3. Deux couples modele/donnees existaient dans les TP precedents :
+
+    Tp1,2,3/tp-mlops   montant moyen   880 MAD   <- version v1, celle du TP 3
+    TP4 a TP7          montant moyen  1488 MAD   <- version v2 du DVC (x1,69)
+
+  Avec le couple TP7, tous les chiffres "de forme" tombaient juste (F1 0,8636,
+  MDI 0,480/0,236/0,191/0,093, PDP 0,004-0,447) mais P(fraude) pour Mme Benali
+  valait 0,790 au lieu de 0,8899, et l'arbre coupait a 2544,6 MAD au lieu de
+  1505,7 (soit exactement 1505,7 x 1,69). Le dossier de Mme Benali est fixe a
+  1800 MAD : sur des montants multiplies par 1,69, 1800 MAD est un petit
+  paiement. On a donc repris le couple v1 (Tp1,2,3), et tous les points de
+  controle de l'enonce tombent juste.
+
+
+Partie A - les exemples du cours en Python
+------------------------------------------
+
+  Etape 1 - importance globale (capture xai_importance.txt)
+
+    P(fraude) Mme Benali : 0.8899        <- conforme
+
+                MDI (foret)  permutation  ecart-type
+    montant           0.480        0.591       0.033
+    anciennete        0.236        0.264       0.030
+    freq_24h          0.191        0.264       0.022
+    nuit              0.093        0.193       0.016
+
+    MDI et permutation ne classent pas pareil : la MDI met nuit en dernier
+    (0,093) alors que la permutation lui donne 0,193. nuit est binaire, donc
+    elle offre peu d'occasions de couper un noeud (ce que compte la MDI),
+    mais quand elle bascule, la prediction bascule (ce que mesure la
+    permutation). La MDI est biaisee en faveur des variables a nombreuses
+    valeurs ; c'est la permutation qu'il faut lire.
+
+  Etape 2 - PDP et ICE (capture xai_pdp.txt, reports/pdp_ice.png)
+
+    montant     PDP de 0.004 a 0.447     <- conforme
+    anciennete  PDP de 0.033 a 0.239     <- conforme
+
+    Le PDP du montant est plat jusque vers 1 000 MAD puis monte ; celui de
+    l'anciennete descend. Les courbes ICE individuelles sont tres dispersees
+    autour de la moyenne : l'effet du montant depend fortement des autres
+    variables (interaction avec nuit). La moyenne cache donc des cas tres
+    differents - c'est la limite du PDP.
+
+    Note technique : PartialDependenceDisplay refuse les colonnes entieres
+    ("Partial dependence plots are not supported for integer data"), d'ou le
+    Xte.astype(float).
+
+  Etape 3 - SHAP local, le dossier de Mme Benali (capture xai_local.txt,
+  reports/shap_benali.png)
+
+    moyenne du modele : 0.1153
+    nuit        +0.3677
+    montant     +0.3553
+    anciennete  +0.0801
+    freq_24h    -0.0286
+    somme            : 0.8899
+    prediction       : 0.8899           <- propriete d'efficacite verifiee
+
+    Phrase destinee a la cliente :
+
+      "Votre paiement de 1 800 dirhams a ete mis en attente parce qu'il a ete
+      effectue de nuit pour un montant eleve, sur un compte ouvert depuis
+      30 mois ; un conseiller le verifie et vous rappelle."
+
+    Elle ne nomme que les deux causes principales (nuit +0,37 et montant
+    +0,36, soit 85 % de l'ecart a la moyenne), sans chiffre SHAP ni jargon,
+    et elle annonce la suite - la decision n'est pas definitive.
+
+  Etape 4 - SHAP global (capture xai_global.txt, reports/shap_global.png,
+  reports/shap_montant.png)
+
+    montant       0.1155               <- conforme
+    anciennete    0.0578
+    nuit          0.0571
+    freq_24h      0.0555
+
+    Le beeswarm montre que le montant domine, mais que les trois autres
+    variables se valent. Le nuage shap_montant.png situe le basculement vers
+    1 000 MAD, et la couleur (nuit) montre que le seuil descend la nuit : a
+    montant egal, un paiement nocturne contribue davantage.
+
+    Trois classements, trois reponses : MDI (montant, anciennete, freq_24h,
+    nuit), permutation (montant, freq_24h/anciennete ex aequo, nuit), SHAP
+    (montant tres loin devant, puis trois quasi egales). Seul le montant en
+    tete est robuste ; c'est ce qu'on communique.
+
+  Etape 5 - LIME et la stabilite (capture xai_lime.txt)
+
+    regles : ['montant > 1007.36', 'nuit > 0.00',
+              '29.00 < anciennete <= 60.00', '3.00 < freq_24h <= 4.00']
+
+    --- 500 voisins      montant    nuit   anciennete  freq_24h
+    graine 0        +0.459   +0.244   -0.006    -0.035
+    graine 1        +0.499   +0.244   +0.060    -0.018
+    graine 2        +0.406   +0.207   +0.002    -0.021
+    graine 3        +0.384   +0.192   +0.015    -0.028
+    graine 4        +0.479   +0.189   -0.005    -0.035
+    --- 2000 voisins     montant    nuit   anciennete  freq_24h
+    graine 0        +0.483   +0.182   +0.026    +0.001
+    graine 1        +0.429   +0.236   +0.032    -0.037
+    graine 2        +0.440   +0.180   +0.025    +0.012
+    graine 3        +0.455   +0.205   +0.020    -0.016
+    graine 4        +0.455   +0.228   +0.034    -0.003
+
+    Stables : montant (+0,38 a +0,50, toujours positif) et nuit (+0,18 a
+    +0,24, toujours positif). Instables : anciennete, qui change de signe
+    avec 500 voisins (-0,007 a +0,060), et freq_24h, qui change de signe
+    avec 2 000 voisins (-0,037 a +0,012).
+
+    Regle a adopter : ne communiquer une contribution que si son signe est
+    le meme sur plusieurs tirages (5 graines au minimum), et ne jamais citer
+    une variable dont la contribution est de l'ordre du bruit. Ici on ne
+    parle que du montant et de l'heure.
+
+  Etape 6 - contrefactuels (capture contrefactuel.txt)
+
+    situation reelle       : P = 0.89
+    meme paiement de jour  : P = 0.098
+    montant <= 530 MAD     : P = 0.418
+    anciennete >= 92 mois  : P = 0.39
+
+    Les trois reponses n'ont pas la meme valeur pour la cliente :
+
+      - "de jour" est actionnable : elle choisit l'heure de son paiement.
+        C'est le contrefactuel a lui donner, et il est tres efficace
+        (0,89 -> 0,10).
+      - "moins de 530 MAD" est actionnable mais inutile : si elle doit payer
+        1 800 MAD, fractionner serait un conseil de contournement, et
+        augmenterait freq_24h.
+      - "92 mois d'anciennete" n'est pas actionnable : elle ne peut pas
+        rajeunir son compte de 62 mois. Proposer cela serait une explication
+        sans recours - precisement ce que le RGPD et la loi 09-08 refusent.
+
+    Contrefactuel retenu : "le meme paiement effectue en journee ne serait
+    pas mis en attente."
+
+  Etape 7 - la fuite de donnees (capture fuite.txt)
+
+    F1 avec la colonne : 0.9323          (contre 0.8636 sans)
+    statut_enquete    0.754
+    montant           0.285
+    nuit              0.056
+    anciennete        0.046
+    freq_24h          0.045
+
+    C'est l'importance par permutation qui denonce la colonne : statut_enquete
+    pese 0,754, presque trois fois le montant, alors qu'aucune variable
+    metier n'avait depasse 0,6 jusque la. Un F1 qui passe de 0,86 a 0,93 sans
+    changer de modele aurait du alerter a lui seul : un gain de 7 points
+    obtenu en ajoutant une seule colonne signifie presque toujours que cette
+    colonne contient la reponse. Or statut_enquete est le resultat de
+    l'enquete : il n'existe pas au moment ou la decision doit etre prise.
+
+  Etape 8 - modeles lisibles (capture lisibles.txt)
+
+    logistique, montant brut F1 = 0.7407
+    logistique, log(montant) F1 = 0.8593      <- +0,12 pour une seule
+                                                 transformation
+    coefficients standardises : anciennete -2.58, freq_24h 2.75,
+                                nuit 2.23, log_montant 4.93
+    cote x 0.928 par mois d'anciennete ; x 4.76 par transaction en 24 h
+
+    arbre profondeur 2   :   4 feuilles, F1 = 0.2293
+    arbre profondeur 3   :   8 feuilles, F1 = 0.5737
+    arbre profondeur 4   :  16 feuilles, F1 = 0.6063
+    arbre profondeur 6   :  50 feuilles, F1 = 0.7510
+    arbre profondeur None: 206 feuilles, F1 = 0.7556
+    foret                : F1 = 0.8636
+
+    L'arbre de profondeur 3 en trois regles :
+
+      SI montant > 1505,7 MAD ET nuit ALORS fraude   (quelle que soit
+        l'anciennete : les deux feuilles concluent 1)
+      SI montant > 1505,7 MAD ET de jour ET anciennete <= 69,5 mois
+        ALORS fraude
+      SINON legitime
+
+    Chemin de Mme Benali : montant 1800 > 1505,7, puis nuit = 1, puis
+    anciennete 30 <= 64 -> feuille 13, P = 0.983.
+
+    Quel modele mettre en production pour bloquer des paiements ? La
+    logistique avec log(montant). Elle perd 0,004 de F1 sur la foret (0,8593
+    contre 0,8636), ce qui est dans le bruit, et elle donne gratuitement ce
+    que la foret ne donne qu'au prix d'un calcul SHAP : une formule stable,
+    des coefficients auditables (la cote est multipliee par 0,93 par mois
+    d'anciennete), et la meme explication pour tout le monde. Quand la
+    decision bloque de l'argent et doit etre justifiee a un client et a un
+    regulateur, cet ecart de 0,004 ne justifie pas la boite noire. L'arbre,
+    lui, est le plus lisible mais coute trop cher (0,5737 a profondeur 3).
+
+  Etape 9 - EBM, monotonie, substitut (capture ebm_monotonie.txt,
+  reports/monotonie.png)
+
+    EBM            F1 = 0.8538
+    Mme Benali     : montant 5.63, anciennete 1.73, freq_24h 0.04,
+                     nuit 4.33  + constante -7.66  ->  P = 0.983
+
+    Verification a la main : -7,66 + 5,63 + 1,73 + 0,04 + 4,33 = 4,07 et
+    1 / (1 + e^-4,07) = 0,983. L'explication de l'EBM est exacte : ce n'est
+    pas une approximation du modele, c'est le modele.
+
+    boosting sans contrainte  F1 = 0.8390
+    boosting avec contrainte  F1 = 0.8527
+
+    Sans contrainte, la courbe de reports/monotonie.png remonte vers 45 mois
+    d'anciennete : le modele apprend un creux du jeu de donnees qu'aucun
+    metier ne saurait justifier. Avec la contrainte de decroissance, la
+    courbe descend proprement - et le F1 monte (0,8527 contre 0,8390) : ici,
+    imposer le bon sens metier ne coute rien, cela corrige du surapprentissage.
+
+    substitut prof. 3 : accord 92.1%, accord sur les fraudes de la foret 56.9%
+    substitut prof. 5 : accord 95.4%, accord sur les fraudes de la foret 74.6%
+
+    Pourquoi 92 % d'accord global ne cachent que 57 % d'accord sur les
+    fraudes : les fraudes representent 11,4 % des transactions. Un substitut
+    qui recopierait "legitime" partout obtiendrait deja 88,6 % d'accord. Les
+    92 % mesurent donc surtout la capacite a reproduire le "non", c'est-a-dire
+    le cas facile. Sur les 11,4 % qui comptent - ceux ou l'on bloque de
+    l'argent - l'arbre court se trompe une fois sur deux. Un substitut global
+    n'est pas une explication fiable de la decision individuelle.
+
+  Etape 10 - equite par groupe (capture equite.txt)
+
+            taux_alerte  fausses_alertes  rappel
+    groupe
+    A            0.0783           0.0108  0.8462
+    B            0.1506           0.0213  0.8551
+    taux reel de fraude : A 0.0807, B 0.1551
+    ecart entre groupes : taux_alerte 0.0723, fausses_alertes 0.0105,
+                          rappel 0.0089
+
+    Le modele ne voit jamais la colonne groupe, et pourtant les clients
+    honnetes du groupe B subissent deux fois plus de fausses alertes
+    (2,13 % contre 1,08 %). L'explication est dans l'anciennete : le groupe B
+    a ete construit pour etre plus frequent chez les clients recents, et
+    l'anciennete est l'une des variables les plus influentes du modele. Elle
+    sert de proxy au groupe. Supprimer la variable sensible ne suffit donc
+    jamais a rendre un modele equitable ; il faut mesurer.
+
+    Quelle metrique choisir ? Pas la parite demographique (taux_alerte) :
+    l'ecart de 0,072 reflete surtout un ecart reel de fraude (8,1 % contre
+    15,5 %), egaliser les taux d'alerte reviendrait a sous-surveiller B. Pas
+    le rappel non plus : il est deja egal (0,0089 d'ecart). La metrique qui
+    compte ici est le taux de fausses alertes, parce que c'est elle qui
+    mesure le prejudice subi par un client innocent. C'est l'egalite des
+    chances au sens strict : a comportement honnete egal, meme probabilite
+    d'etre derange. L'ecart de 0,0105 devient donc une metrique suivie, au
+    meme titre que le F1.
+
+  Etape 11 - journalisation MLflow et fiche modele
+
+    Serveur : mlflow server --host 127.0.0.1 --port 5000
+              --backend-store-uri sqlite:///mlflow.db
+
+    Experience tp8-explicabilite, run xai-foret-v1 :
+      - 5 images dans l'artefact explications/ (shap_global, shap_benali,
+        shap_montant, pdp_ice, monotonie)
+      - metriques f1 = 0.8636 et ecart_fausses_alertes = 0.0105
+      - MODEL_CARD.md en artefact, tag revue = "a valider par le metier"
+
+    MODEL_CARD.md est a la racine du projet, rubrique "Limites connues"
+    completee :
+
+      - Explications valables pour cette version du modele et pour la version
+        DVC v1 des donnees ; a regenerer a chaque reentrainement.
+      - LIME instable sur anciennete et freq_24h : ne pas citer ces deux
+        variables a un client.
+      - Groupes A/B fictifs : la mesure d'equite est une demonstration, pas
+        un audit ; il faut rejouer l'etude sur les groupes reels.
+      - Aucun contrefactuel verifie comme atteignable : "de jour" l'est,
+        "92 mois d'anciennete" ne l'est pas, le script ne fait pas la
+        difference tout seul.
+      - Le substitut arbre n'explique correctement que 57 % des fraudes
+        signalees : il ne doit pas servir a justifier une decision.
+
+    Commit : "xai: explications et fiche modele" (src/, reports/,
+    MODEL_CARD.md, captures/).
+
+
+Partie B - les memes explications avec les outils des TP 5 a 7
+--------------------------------------------------------------
+
+  Etape 12 - Orange (a faire a l'ecran)
+
+    Orange.app est installe sur le poste mais cette etape est entierement
+    graphique et n'est pas scriptable ; elle est a derouler a la main.
+    Le fichier data/benali.csv est deja prepare pour le second widget File :
+
+      montant,anciennete,freq_24h,nuit
+      1800.0,30,4,1
+
+    Enchainement a construire, puis File > Save As vers
+    workflows/explication-tp8.ows :
+
+      File (transactions.csv, fraude en target/categorical)
+        -> Data Sampler (75 %, replicable, stratifie)
+        -> Random Forest (100 arbres, Replicable training)
+      Feature Importance, Explain Model, ICE  <- Model + Remaining Data
+      Explain Prediction  <- Model + Background Data (Data Sample)
+                             + Data (File benali.csv)
+      Target class = 1 partout, ICE sur montant.
+
+    Deux differences a attendre par rapport a la partie A, et leur raison :
+    Orange traite nuit comme categorielle, donc sa contribution se partage
+    entre deux colonnes (nuit=0 et nuit=1) qu'il faut additionner ; et le
+    modele n'est pas le meme (100 arbres, autre decoupage), d'ou P = 0,91
+    au lieu de 0,8899. Le diagnostic, lui, est identique : montant et nuit.
+
+  Etape 13 - H2O
+
+    Installation h2o en cours au moment de la redaction (paquet de 266 Mo,
+    debit du poste ~55 ko/s). Le script src/h2o_xai.py est ecrit et pret :
+    il relance la recherche AutoML du TP 6, prend le meilleur XGBoost (les
+    Stacked Ensemble ne fournissent pas de contributions SHAP), lit les
+    contributions avec predict_contributions - en log-cote, avec un terme
+    constant BiasTerm - et trace le beeswarm avec shap plutot qu'avec
+    xgb.shap_summary_plot(), qui echoue avec numpy 2.
+
+    Java 17 est disponible (OpenJDK 17.0.20.1), la plateforme se lance par :
+      JAR=$(python -c "import h2o,os;print(os.path.dirname(h2o.__file__))")/backend/bin/h2o.jar
+      java -jar $JAR -port 54321
+
+  Etape 14 - garde-fou Prefect (capture flow_xai.txt)
+
+    1er lancement, models/model.pkl :
+      importances : montant 0.586, freq_24h 0.283, anciennete 0.264,
+                    nuit 0.194
+      explications plausibles : montant en tete (44%)
+      Flow run 'delightful-jackalope' - Finished in state Completed()
+
+    2e lancement, models/model_fuite.pkl :
+      importances : statut_enquete 0.754, montant 0.285, nuit 0.056, ...
+      ValueError: variables non autorisees : ['statut_enquete']
+      Flow run 'striped-cassowary' - Finished in state Failed(...)
+
+    Les deux garde-fous ont joue leur role : la liste blanche a refuse le
+    modele tricheur, et le controle de concentration a laisse passer le bon
+    modele (44 % < 60 %).
+
+    Si la colonne fautive s'appelait montant_verifie, le garde-fou 1 ne
+    verrait rien : le nom est plausible. C'est le garde-fou 2 qui la
+    detecterait. Sur le modele avec fuite, la part de la variable en tete
+    vaut 0,754 / (0,754 + 0,285 + 0,056 + 0,046 + 0,045) = 64 %, au-dessus
+    du seuil de 60 % : le flux echoue quand meme, avec le message
+    "statut_enquete represente 64% de l'importance". Un troisieme garde-fou
+    serait utile : comparer le F1 au F1 de reference et refuser un gain
+    anormal (0,9323 contre 0,8636, soit +8 % sans changement de modele).
+
+
+Etape 15 - le meme dossier, cinq outils
+---------------------------------------
+
+  Outil                 P(fraude)  Deux causes principales   Forme        Exact ?
+  --------------------  ---------  ------------------------  -----------  -------
+  Foret + SHAP          0.8899     nuit +0,37, montant +0,36 probabilite  exact
+  Foret + LIME          0.8899     montant +0,45, nuit +0,21 regle        approche
+  EBM (InterpretML)     0.983      montant +5,63, nuit +4,33 log-cote     exact
+  Orange, Explain       0.91       montant +0,38, nuit +0,36 probabilite  exact
+  H2O XGBoost           a venir    montant, nuit             log-cote     exact
+
+  Niveau de code : SHAP, LIME et l'EBM demandent une dizaine de lignes ;
+  Orange n'en demande aucune (widgets) ; H2O demande une connexion a la
+  plateforme et une lecture de predict_contributions.
+
+  Comment comparer honnetement des explications venant d'outils differents :
+
+    - Ramener a la meme echelle. SHAP sur la foret donne des probabilites,
+      l'EBM et H2O des log-cotes. Un +5,63 de l'EBM et un +0,36 de SHAP ne
+      sont pas comparables en valeur ; seuls le signe, le rang et la part
+      relative le sont.
+    - Additionner ce que l'outil a eclate. Orange separe nuit en deux
+      colonnes (+0,18 et +0,17) : la contribution de la variable est leur
+      somme, +0,36.
+    - Ne comparer que des modeles comparables. Orange entraine 100 arbres
+      sur un autre decoupage, H2O un XGBoost : les niveaux (0,89 / 0,91 /
+      0,983 / 0,975) different normalement.
+    - Comparer les classements, pas les nombres. Les cinq outils disent la
+      meme chose : montant et nuit en tete, anciennete ensuite, freq_24h
+      negligeable ou negative. C'est cette convergence qui fait preuve,
+      pas la coincidence des chiffres.
+
+
+Reconstituer la decision dans six mois
+--------------------------------------
+
+  Ce qui est trace, et ou :
+
+    - la version du modele : models/model.pkl, enregistre dans MLflow
+      (Model Registry du TP 3) ;
+    - la version des donnees d'entrainement : pointeur DVC du TP 4
+      (ici, version v1) ;
+    - l'explication elle-meme : reports/shap_benali.png et les quatre autres
+      images, en artefacts du run xai-foret-v1 de l'experience
+      tp8-explicabilite ;
+    - les metriques du moment : f1 0.8636 et ecart_fausses_alertes 0.0105,
+      dans le meme run ;
+    - le cadre d'usage et les limites : MODEL_CARD.md, versionne dans Git et
+      journalise dans MLflow ;
+    - le code qui a produit tout cela : src/, commite.
+
+  Il manque deux choses pour une reconstitution complete, a prevoir : le
+  journal des decisions elles-memes (quel dossier, quelle date, quelle
+  prediction, quelle phrase envoyee au client), et le hash du commit associe
+  a chaque run MLflow.

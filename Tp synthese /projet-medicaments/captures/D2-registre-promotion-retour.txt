@@ -1,0 +1,33 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python -u src/registre.py 2>&1 | grep -vE "Downloading artifacts|it/s\]|^$"
+1. Etat initial du registre
+---------------------------
+version  algorithme          F1 alias          run
+1        boosting        0.8025 -              140b56c6
+2        arbre           0.7735 -              8676aa3b
+2. Apres pose des alias
+-----------------------
+version  algorithme          F1 alias          run
+1        boosting        0.8025 production     140b56c6
+2        arbre           0.7735 staging        8676aa3b
+3. Deux medicaments reels tires du jeu de test
+   code 6118000120223  IMIDAZOL                           FLUCONAZOLE                27.0 DH  reel=G
+   code 6118001183173  MOTI LYO                           DOMPERIDONE                53.0 DH  reel=P
+   verite terrain = [1, 0]
+  production -> repond le modele du run 140b56c6 | predictions = [1, 0]
+4. Promotion : l'alias production passe sur la candidate (version 2)
+   registre apres promotion
+---------------------------
+version  algorithme          F1 alias          run
+1        boosting        0.8025 staging        140b56c6
+2        arbre           0.7735 production     8676aa3b
+  production -> repond le modele du run 8676aa3b | predictions = [1, 0]
+5. Retour arriere : production revient sur la version 1
+   registre apres retour arriere
+--------------------------------
+version  algorithme          F1 alias          run
+1        boosting        0.8025 production     140b56c6
+2        arbre           0.7735 staging        8676aa3b
+  production -> repond le modele du run 140b56c6 | predictions = [1, 0]
+Le code de chargement n'a pas change d'une ligne : il demande toujours models:/medicament-generique@production
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

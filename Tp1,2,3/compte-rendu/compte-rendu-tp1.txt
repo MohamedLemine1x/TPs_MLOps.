@@ -1,0 +1,105 @@
+TP 1 - Decouvrir la boite a outils MLOps
+Compte rendu
+
+Resume des executions
+---------------------
+Cinq configurations lancees sur l'experience tp1-decouverte (serveur MLflow local, port 5001) :
+
+  rf-100-4     F1 = 0.6634    ~2.8 s
+  rf-200-8     F1 = 0.8549    ~2.9 s
+  rf-300-12    F1 = 0.8636    ~3.2 s
+  rf-500-16    F1 = 0.8669    ~3.8 s
+  rf-600-24    F1 = 0.8636    ~4.1 s
+
+C'est rf-500-16 qui a ete enregistre dans le registre sous le nom fraude-tp1,
+version 1, avec l'alias production.
+
+
+Reponses aux questions
+----------------------
+
+1. Parametre et metrique
+
+Un parametre, c'est une valeur qu'on decide avant de lancer l'entrainement : elle
+est fixee par nous et ne bouge pas pendant le run. Par exemple n_estimators = 500
+ou max_depth = 16. Une metrique, c'est au contraire une valeur qu'on observe une
+fois le modele entraine, donc un resultat : ici f1_test = 0.8669.
+
+La difference pratique dans MLflow, c'est qu'un parametre est enregistre une seule
+fois alors qu'une metrique peut etre enregistree plusieurs fois avec un pas, ce qui
+permet de tracer une courbe (perte par epoque par exemple). Autrement dit : les
+parametres sont l'entree de l'experience, les metriques la sortie.
+
+
+2. Deux executions au F1 proche mais aux durees tres differentes
+
+Je promeus la plus rapide. A qualite equivalente, le temps de calcul est un cout
+reel : entrainement plus court, modele generalement plus petit, et surtout
+prediction plus rapide en production.
+
+Nos chiffres l'illustrent bien : rf-300-12 et rf-600-24 donnent exactement le meme
+F1 (0.8636), mais la seconde met plus de temps et contient deux fois plus d'arbres
+pour rien. Doubler la foret n'a rien apporte. Entre ces deux-la, le choix est
+evident.
+
+Le cas de rf-500-16 est moins tranche : elle gagne 0.0033 de F1 sur rf-300-12 pour
+environ 0.6 s de plus. On a quand meme retenu celle-ci parce que l'ecart de duree
+reste negligeable a cette echelle, mais sur un vrai jeu de donnees ou
+l'entrainement se compte en heures, on aurait sans doute garde rf-300-12.
+
+
+3. L'interet de l'alias production
+
+Dans le service d'inference, on ecrit models:/fraude-tp1@production plutot que
+models:/fraude-tp1/1. L'alias est un pointeur : il designe une version, mais on
+peut le deplacer.
+
+L'avantage est qu'on decouple le code du numero de version. Quand on entraine un
+meilleur modele, il suffit de deplacer l'alias sur la nouvelle version ; le service
+recharge le bon modele sans qu'on touche une ligne de code, sans redeploiement et
+sans risque d'oublier un numero code en dur quelque part. Un retour arriere est tout
+aussi simple : on remet l'alias sur l'ancienne version.
+
+C'est aussi plus lisible : "production" dit ce que fait le modele, "7" ne dit rien.
+
+
+4. Le fichier .dvc
+
+Le fichier data/transactions.csv.dvc contient uniquement les metadonnees du vrai
+fichier, pas son contenu :
+
+  outs:
+  - md5: 6203c87193e8cda3ca48b453c49dbca0
+    size: 80901
+    hash: md5
+    path: transactions.csv
+
+Donc une empreinte md5, la taille en octets et le chemin. Ca fait quelques lignes de
+texte, que Git suit tres bien.
+
+Git ne doit pas suivre le CSV lui-meme pour deux raisons. D'abord parce que Git
+stocke une copie complete a chaque modification d'un fichier binaire ou volumineux :
+le depot gonfle vite et les clones deviennent penibles. Ensuite parce que Git n'a
+aucun moyen de faire un diff utile sur un CSV de 5000 lignes - voir "5000 lignes
+modifiees" n'apprend rien.
+
+Avec DVC, le depot ne contient que l'empreinte. Le fichier reel vit dans le cache DVC
+ou sur un stockage distant, et le md5 garantit qu'on recupere exactement la version
+associee a un commit donne.
+
+
+5. Deux informations a journaliser en plus
+
+- Les versions des dependances. Un meme code avec scikit-learn 1.3 ou 1.5 peut
+  donner des resultats differents, parce que l'implementation ou les valeurs par
+  defaut changent d'une version a l'autre. Sans un requirements.txt ou l'equivalent
+  journalise avec le run, on ne peut pas reproduire.
+
+- La version exacte des donnees. Le commit Git du code, c'est bien, mais si le CSV a
+  change entre temps le resultat ne sera pas le meme. Journaliser le md5 DVC du jeu
+  de donnees (ici 6203c871...) permet de savoir sur quoi le modele a reellement ete
+  entraine.
+
+On pourrait ajouter la graine aleatoire, qui est fixee ici (random_state=42 pour le
+decoupage, graine 7 dans donnees.py) mais qui n'apparait pas toujours
+automatiquement dans les parametres du run.

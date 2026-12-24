@@ -1,0 +1,136 @@
+================================================================================
+  TP 11 - Projet : Application mobile de detection de fraude
+  Deploiement d'Applications Intelligentes - 5IIR
+================================================================================
+
+Objectif : developper une application mobile qui consomme l'API de detection
+de fraude (FastAPI, TP 9-10) et permet a un utilisateur de soumettre une
+transaction pour savoir si elle est frauduleuse.
+
+
+================================================================================
+  ARCHITECTURE
+================================================================================
+
+  +------------------+         HTTP POST         +------------------+
+  |   App Flutter    |  ---------------------->  |   API FastAPI    |
+  |   (mobile/web)   |  <----------------------  |   (Docker/K8s)   |
+  +------------------+       JSON response       +------------------+
+                                                   |
+                                                   v
+                                              models/model.pkl
+                                              (scikit-learn 1.9.1)
+
+  - L'app Flutter envoie les 4 champs de la transaction en JSON
+  - L'API retourne la prediction (fraude/normal) et la probabilite
+  - L'URL de l'API est configurable (localhost, Docker, Kubernetes)
+
+
+================================================================================
+  APPLICATION FLUTTER (app_fraude)
+================================================================================
+
+Fichier principal : lib/main.dart
+
+Fonctionnalites implementees :
+  1. Formulaire de saisie de transaction :
+     - Montant (DH) : champ numerique avec validation
+     - Anciennete du compte (mois) : entier
+     - Frequence 24h (nb transactions) : entier
+     - Transaction de nuit : switch (oui/non)
+
+  2. Connexion a l'API :
+     - URL configurable via dialog de parametres (icone engrenage)
+     - Bouton "Tester" pour verifier la connexion (/health)
+     - Indicateur visuel de l'etat de connexion (vert/rouge/gris)
+
+  3. Affichage du resultat :
+     - Icone et couleur differentes selon fraude (rouge) ou normal (vert)
+     - Probabilite affichee en pourcentage avec barre de progression
+     - Seuil a 50% indique visuellement
+     - Informations techniques : version API et nom du pod (K8s)
+
+  4. Cas de test integre :
+     - Bouton "Cas Benali" pour pre-remplir le formulaire avec les valeurs
+       de Mme Benali (montant=1800, anciennete=30, freq_24h=4, nuit=1)
+     - Resultat attendu : fraude = true, probabilite = 0.8899
+
+  5. Gestion d'erreurs :
+     - Validation du formulaire (champs requis, types numeriques)
+     - Timeout de connexion (5s health, 10s predict)
+     - Affichage clair des erreurs de connexion
+
+Dependances :
+  - flutter (SDK)
+  - http: ^1.6.0 (requetes HTTP)
+  - cupertino_icons: ^1.0.8 (icones iOS)
+
+Plateformes supportees :
+  - Android, iOS, macOS, Linux, Windows, Web
+
+
+================================================================================
+  APPLICATION REACT NATIVE (app_mobile) - Alternative
+================================================================================
+
+  Un second projet Expo/React Native a ete initialise comme alternative.
+  Dependances : expo ~58.1.1, react 19.3.0, react-native 0.88.1
+
+  Note : l'implementation principale est l'app Flutter (app_fraude).
+
+
+================================================================================
+  COMMENT TESTER
+================================================================================
+
+  1. Demarrer l'API (au choix) :
+     a) Localement :
+        cd fraude-api && uvicorn api.main:app --port 8000
+     b) Docker :
+        docker run -d -p 8000:8000 fraude-api:1.0
+     c) Kubernetes :
+        kubectl apply -f k8s/
+
+  2. Lancer l'app Flutter :
+        cd app_fraude
+        flutter pub get
+        flutter run
+
+  3. Dans l'app :
+     - Verifier que l'URL API pointe vers le bon serveur
+     - Cliquer "Tester" pour confirmer la connexion
+     - Remplir le formulaire ou utiliser "Cas Benali"
+     - Cliquer "Analyser" pour obtenir la prediction
+
+
+================================================================================
+  CHOIX TECHNIQUES
+================================================================================
+
+  - Flutter choisi pour le multiplateforme (un seul code, 6 plateformes)
+  - Material Design 3 (useMaterial3: true) pour une interface moderne
+  - Pas de gestion d'etat externe (setState suffit pour ce cas simple)
+  - API URL configurable pour tester avec Docker, K8s ou en local
+  - Validation Pydantic cote serveur + validation formulaire cote client
+
+
+================================================================================
+  FICHIERS DU PROJET
+================================================================================
+
+  app_fraude/
+    lib/main.dart ............ code source Flutter complet
+    pubspec.yaml ............. dependances et configuration
+    android/ ................. configuration Android
+    ios/ ..................... configuration iOS
+    macos/ ................... configuration macOS
+    linux/ ................... configuration Linux
+    windows/ ................. configuration Windows
+    web/ ..................... configuration Web
+    test/ .................... tests unitaires
+
+  app_mobile/
+    App.js ................... application React Native (alternative)
+    package.json ............. dependances Expo
+
+================================================================================

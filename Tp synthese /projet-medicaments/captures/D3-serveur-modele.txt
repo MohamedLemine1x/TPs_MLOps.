@@ -1,0 +1,8 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % source .venv/bin/activate && mlflow models serve -m "models:/medicament-generique@production" -p 8000 --env-manager local
+2026/10/09 11:27:23 INFO mlflow.models.flavor_backend_registry: Selected backend for flavor 'python_function'
+2026/10/09 11:27:23 INFO mlflow.pyfunc.backend: === Running command 'exec uvicorn --host 127.0.0.1 --port 8000 --workers 1 mlflow.pyfunc.scoring_server.app:app'
+INFO:     Started server process [41874]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:51686 - "GET /ping HTTP/1.1" 200 OK

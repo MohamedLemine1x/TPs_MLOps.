@@ -1,0 +1,14 @@
+[preparer] lignes d'entrainement : 4437
+        [...]
+=== regle de validation : f1_generique = 0.8025 vs seuil 0.75 ===
+        [...]
+Traceback (most recent call last):
+        [...]
+skops.io.exceptions.UntrustedTypesFoundException: Untrusted types found in the file: ['sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor'].
+        [...]
+During handling of the above exception, another exception occurred:
+        [...]
+mlflow.exceptions.MlflowException: The saved sklearn model references untrusted types. If you are sure loading these types is safe, set the 'skops_trusted_types' parameter when calling 'log_model' or 'save_model' to the list of trusted types. Root error: Untrusted types found in the file: ['sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor'].
+        [...]
+Only add the specific types you have reviewed and trust to the `trusted` argument; avoid passing everything reported by get_untrusted_types() just to make a file load.
+code=1

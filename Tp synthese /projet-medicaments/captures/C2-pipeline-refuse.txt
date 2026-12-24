@@ -1,0 +1,27 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % sed -n "/^algorithme:/p" params.yaml; .venv/bin/python -u pipeline.py 2>&1 | grep -vE "View run|View experiment"
+algorithme: bayes
+run parent : 2ec1cb6a087f46af922db696e30b948c
+
+=== etape : preparer ===
+[preparer] lignes d'entrainement : 4437
+[preparer] lignes de test        : 1480
+[preparer] variables             : 10
+[preparer] ecrit data/prepare/train.csv et data/prepare/test.csv
+
+=== etape : entrainer ===
+[entrainer] algorithme  : bayes (bayesien naif)
+[entrainer] hyperparam. : {}
+[entrainer] duree       : 0.01 s
+[entrainer] ecrit models/modele.pkl
+
+=== etape : evaluer ===
+[evaluer] f1_generique           0.6698427822772749
+[evaluer] precision_generique    0.5105301379811183
+[evaluer] rappel_generique       0.9736842105263158
+[evaluer] lignes_test            1480
+[evaluer] ecrit reports/metrics.json et reports/confusion.png
+
+=== regle de validation : f1_generique = 0.6698 vs seuil 0.75 ===
+REFUSE : 0.6698 < 0.75. Aucun modele n'est enregistre au registre.
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+1

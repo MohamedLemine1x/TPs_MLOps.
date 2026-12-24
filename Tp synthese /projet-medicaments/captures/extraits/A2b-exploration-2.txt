@@ -1,0 +1,35 @@
+6. Prix public de vente (PPV)
+-----------------------------
+  lignes non numeriques : 0
+  lignes a 0            : 208
+  mediane               : 65.40 DH
+  moyenne               : 315.00 DH
+  minimum / maximum     : 0.00 / 38480.00 DH
+
+7. Molecules (DCI1)
+-------------------
+  nombre de DCI1 differentes : 1134
+  les 5 plus frequentes :
+    AMOXICILLINE                   157
+    AMOXICILLINE / ACIDE CLAVULANIQUE 119
+    CIPROFLOXACINE                 99
+    FLUCONAZOLE                    93
+    DICLOFENAC                     74
+
+8. Sortie de la fonction de preparation
+---------------------------------------
+  tableau numerique : 5917 lignes x 10 colonnes (+ 1 identifiant)
+  valeurs manquantes restantes : 0
+                          mean     50%    min           max
+ppv                    317.465  70.000  5.100  3.848000e+04
+ph                     412.747  46.800  3.400  5.846500e+04
+prix_br                468.368  71.375  5.100  5.846500e+04
+dosage_num            6203.160  40.000  0.000  2.500000e+07
+taux_remb                0.466   0.700  0.000  7.000000e-01
+nb_presentations_dci    26.172  13.000  1.000  1.570000e+02
+ratio_ppv_median_dci     1.229   1.000  0.018  3.175000e+01
+ratio_br_ppv             0.981   1.000  0.161  1.076000e+00
+ecart_ppv_ph            66.273  25.500  1.700  7.415000e+03
+generique                0.488   0.000  0.000  1.000000e+00
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

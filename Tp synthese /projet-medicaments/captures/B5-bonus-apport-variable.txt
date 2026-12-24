@@ -1,0 +1,21 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python src/comparer.py --sans nb_presentations_dci --suffixe=-sans-nb --experience medicaments-exploration-bonus
+algorithme     famille                              F1 precision   rappel    duree
+boosting       boosting de gradient             0.7362    0.7248   0.7479    1.98s
+arbre          arbre de decision seul           0.7209    0.6798   0.7673    0.02s
+knn            plus proches voisins             0.7073    0.6708   0.7479    0.01s
+svm            machine a vecteurs de support    0.7010    0.6543   0.7548    0.43s
+logistique     modele lineaire                  0.6990    0.6638   0.7382    0.01s
+bayes          bayesien naif                    0.6686    0.5091   0.9737    0.00s
+
+meilleur : boosting
+
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python src/comparer.py --sans ratio_ppv_median_dci --suffixe=-sans-ratio --experience medicaments-exploration-bonus
+algorithme     famille                              F1 precision   rappel    duree
+boosting       boosting de gradient             0.7877    0.7766   0.7992    2.60s
+arbre          arbre de decision seul           0.7716    0.7411   0.8047    0.01s
+knn            plus proches voisins             0.7497    0.7405   0.7590    0.00s
+logistique     modele lineaire                  0.7279    0.7493   0.7078    0.01s
+svm            machine a vecteurs de support    0.7218    0.7504   0.6953    0.29s
+bayes          bayesien naif                    0.6698    0.5105   0.9737    0.00s
+
+meilleur : boosting

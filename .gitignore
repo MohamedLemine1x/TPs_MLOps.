@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# MLflow
+mlruns/
+mlartifacts/
+
+# DVC cache
+.dvc/cache/
+.dvc/tmp/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Node
+node_modules/
+package-lock.json
+
+# Flutter/Dart build
+.dart_tool/
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+ephemeral/
+
+# Gradle
+.gradle/
+local.properties
+
+# Prefect
+.prefect/
+
+# Logs
+*.log
+
+# Env
+.env
+
+# Pytest
+.pytest_cache/
+
+# Large data files handled by DVC
+*.csv.dvc
+
+# Embedded git repos (handled separately)
+# Large binary files
+*.pkl
+*.pkcls
+*.knwf
+*.xlsx
+*.db
+*.jar
+*.whl
+*.so
+*.dylib
+
+# Flutter build artifacts
+**/android/.gradle/
+**/ios/Pods/
+**/ios/Flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+
+# Pub cache
+pubspec.lock
+

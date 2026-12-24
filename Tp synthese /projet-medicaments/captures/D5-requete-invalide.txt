@@ -1,0 +1,20 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % cat reports/requete_invalide.json; echo "--- reponse du serveur ---"; curl -sS -o /tmp/rep.json -w "HTTP %{http_code}
+" -X POST http://127.0.0.1:8000/invocations -H "Content-Type: application/json" -d @reports/requete_invalide.json; cat /tmp/rep.json; echo
+{
+  "dataframe_split": {
+    "columns": [
+      "ppv",
+      "ph"
+    ],
+    "data": [
+      [
+        "gratuit",
+        12.0
+      ]
+    ]
+  }
+}--- reponse du serveur ---
+HTTP 400
+{"error_code": "BAD_REQUEST", "message": "Invalid input. Data is not compatible with model signature. Failed to convert column ppv to type 'float64'. Error: 'ValueError(\"could not convert string to float: 'gratuit'\")'", "sqlstate": "KAM00", "error_class": "INVALID_PARAMETER_VALUE"}
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

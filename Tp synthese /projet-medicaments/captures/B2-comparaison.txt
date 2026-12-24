@@ -1,0 +1,21 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python src/comparer.py 2>&1 | grep -vE "View run|View experiment"
+2026/10/09 11:02:26 INFO mlflow.tracking.fluent: Experiment with name 'medicaments-exploration' does not exist. Creating a new experiment.
+entrainement 4437 lignes | test 1480 lignes | 9 variables
+  logistique             F1=0.7246  prec=0.7452  rappel=0.7050  0.01 s
+  knn                    F1=0.7391  prec=0.7291  rappel=0.7493  0.01 s
+  arbre                  F1=0.7735  prec=0.7411  rappel=0.8089  0.02 s
+  boosting               F1=0.7986  prec=0.7900  rappel=0.8075  2.77 s
+  svm                    F1=0.7217  prec=0.7485  rappel=0.6967  0.29 s
+  bayes                  F1=0.6698  prec=0.5105  rappel=0.9737  0.00 s
+
+algorithme     famille                              F1 precision   rappel    duree
+boosting       boosting de gradient             0.7986    0.7900   0.8075    2.77s
+arbre          arbre de decision seul           0.7735    0.7411   0.8089    0.02s
+knn            plus proches voisins             0.7391    0.7291   0.7493    0.01s
+logistique     modele lineaire                  0.7246    0.7452   0.7050    0.01s
+svm            machine a vecteurs de support    0.7217    0.7485   0.6967    0.29s
+bayes          bayesien naif                    0.6698    0.5105   0.9737    0.00s
+
+meilleur : boosting
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

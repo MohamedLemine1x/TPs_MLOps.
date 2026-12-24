@@ -1,0 +1,40 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % source .venv/bin/activate; mlflow run . -P algorithme=arbre --experiment-name medicaments-pipeline --env-manager local 2>&1 | grep -vE "View run|View experiment|UserWarning|warnings.warn|Hint: Inferred"
+2026/10/09 11:03:27 INFO mlflow.projects.utils: === Created directory /var/folders/s1/qw1n9vl17pb2b6bw_07yr3r40000gn/T/tmpwprm79lm for downloading remote URIs passed to arguments of type 'path' ===
+2026/10/09 11:03:27 INFO mlflow.projects.backend.local: === Running command 'python pipeline.py --algorithme arbre' in run with ID '8676aa3b1e20499f8394c0c748b0e931' === 
+run parent : 8676aa3b1e20499f8394c0c748b0e931
+
+=== etape : preparer ===
+[preparer] lignes d'entrainement : 4437
+[preparer] lignes de test        : 1480
+[preparer] variables             : 10
+[preparer] ecrit data/prepare/train.csv et data/prepare/test.csv
+
+=== etape : entrainer ===
+[entrainer] algorithme  : arbre (arbre de decision seul)
+[entrainer] hyperparam. : {'max_depth': 8, 'min_samples_leaf': 5}
+[entrainer] duree       : 0.03 s
+[entrainer] ecrit models/modele.pkl
+
+=== etape : evaluer ===
+[evaluer] f1_generique           0.7735099337748345
+[evaluer] precision_generique    0.7411167512690355
+[evaluer] rappel_generique       0.8088642659279779
+[evaluer] lignes_test            1480
+[evaluer] ecrit reports/metrics.json et reports/confusion.png
+
+=== regle de validation : f1_generique = 0.7735 vs seuil 0.75 ===
+Registered model 'medicament-generique' already exists. Creating a new version of this model...
+2026/10/09 11:03:40 INFO mlflow.store.model_registry.abstract_store: Waiting up to 300 seconds for model version to finish creation. Model name: medicament-generique, version 2
+Created version '2' of model 'medicament-generique'.
+ACCEPTE : 0.7735 >= 0.75. Modele enregistre sous « medicament-generique ».
+signature :
+inputs: 
+  ['ppv': double (required), 'ph': double (required), 'prix_br': double (required), 'dosage_num': double (required), 'taux_remb': double (required), 'nb_presentations_dci': double (required), 'ratio_ppv_median_dci': double (required), 'ratio_br_ppv': double (required), 'ecart_ppv_ph': double (required)]
+outputs: 
+  ['generique': long (required)]
+params: 
+  None
+
+2026/10/09 11:03:40 INFO mlflow.projects: === Run (ID '8676aa3b1e20499f8394c0c748b0e931') succeeded ===
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

@@ -1,0 +1,1036 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TP 8 · Techniques XAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+/* Layout : une colonne de lecture de 760px, encadrés et tableaux en pleine largeur de colonne,
+   sommaire collant à gauche au-delà de 1100px. */
+:root{
+  --bg:#FBFAF8; --surface:#FFFFFF; --fg:#1A181C; --muted:#6C6872; --faint:#938E99;
+  --border:#E6E1DC; --code-bg:#F4F1ED; --code-fg:#2A262E;
+  --accent:#B3123A;          /* rouge contribution SHAP positive */
+  --cool:#1A5FB4;            /* bleu contribution négative */
+  --ok:#1D6F42; --warn:#8A5A00;
+  --ok-bg:#E8F3EC; --warn-bg:#FAF1DF; --accent-bg:#FBECF0;
+  --font-display:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  --font-body:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --col:760px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121116; --surface:#191820; --fg:#E9E6E2; --muted:#A09AA6; --faint:#7C7684;
+    --border:#2C2932; --code-bg:#1B1A22; --code-fg:#D6D2DA;
+    --accent:#F2567D; --cool:#6FA8F5;
+    --ok:#6DBE8E; --warn:#D8A64A;
+    --ok-bg:#16241C; --warn-bg:#241D10; --accent-bg:#2A1820;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121116; --surface:#191820; --fg:#E9E6E2; --muted:#A09AA6; --faint:#7C7684;
+  --border:#2C2932; --code-bg:#1B1A22; --code-fg:#D6D2DA;
+  --accent:#F2567D; --cool:#6FA8F5;
+  --ok:#6DBE8E; --warn:#D8A64A;
+  --ok-bg:#16241C; --warn-bg:#241D10; --accent-bg:#2A1820;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font-family:var(--font-body); font-size:16px; line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{
+  max-width:var(--col); margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 72px;
+}
+h1,h2,h3{font-family:var(--font-display); text-wrap:balance; margin:0}
+h1{font-size:clamp(1.9rem,5vw,2.6rem); line-height:1.15; font-weight:600; letter-spacing:-.01em}
+h2{font-size:1.05rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase;
+   color:var(--accent); font-family:var(--font-body)}
+h3{font-size:1.3rem; font-weight:600; line-height:1.3}
+p{margin:0}
+a{color:var(--cool)}
+
+/* en-tête */
+header{border-bottom:1px solid var(--border); padding-block:40px 28px; margin-bottom:8px}
+.eyebrow{font-family:var(--font-mono); font-size:.75rem; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--faint)}
+.lede{margin-top:16px; font-size:1.08rem; color:var(--muted); max-width:62ch}
+.meta{display:flex; flex-wrap:wrap; gap:8px 28px; margin-top:24px;
+  font-family:var(--font-mono); font-size:.78rem; color:var(--muted)}
+.meta b{color:var(--fg); font-weight:500}
+
+/* sommaire */
+nav.toc{margin-block:32px; padding:20px 22px; background:var(--surface);
+  border:1px solid var(--border); border-radius:4px}
+nav.toc p{font-family:var(--font-mono); font-size:.72rem; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--faint); margin-bottom:12px}
+nav.toc ol{margin:0; padding-left:0; list-style:none; display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:4px 24px}
+nav.toc a{display:flex; gap:10px; text-decoration:none; color:var(--fg); font-size:.9rem;
+  padding:3px 0; min-width:0}
+nav.toc a:hover{color:var(--accent)}
+nav.toc .n{font-family:var(--font-mono); color:var(--faint); font-size:.8rem; flex:none;
+  width:1.6em; text-align:right}
+nav.toc a span:last-child{min-width:0; overflow-wrap:break-word}
+
+/* sections */
+section{padding-block:36px 0}
+.step{border-top:1px solid var(--border); padding-block:30px 0; margin-top:30px}
+.step:first-of-type{border-top:0}
+.step-head{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap}
+.step-num{font-family:var(--font-mono); font-size:.8rem; color:var(--accent);
+  border:1px solid var(--accent); border-radius:3px; padding:1px 7px; flex:none}
+.dur{font-family:var(--font-mono); font-size:.75rem; color:var(--faint)}
+.step > * + *{margin-top:16px}
+.goal{color:var(--muted)}
+
+/* code */
+pre{margin:0; background:var(--code-bg); color:var(--code-fg); border:1px solid var(--border);
+  border-radius:4px; padding:14px 16px; overflow-x:auto;
+  font-family:var(--font-mono); font-size:.8rem; line-height:1.6}
+code{font-family:var(--font-mono); font-size:.86em; background:var(--code-bg);
+  padding:1px 5px; border-radius:3px}
+pre code{background:none; padding:0; font-size:1em}
+.filename{font-family:var(--font-mono); font-size:.72rem; color:var(--faint);
+  margin-bottom:6px; display:block}
+.cm{color:var(--faint)}
+
+/* blocs résultat */
+.result{border:1px solid var(--border); border-left:3px solid var(--ok);
+  border-radius:4px; background:var(--surface); padding:14px 16px}
+.result.diff{border-left-color:var(--warn)}
+.result-label{font-family:var(--font-mono); font-size:.7rem; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--muted); display:flex; align-items:center;
+  gap:10px; flex-wrap:wrap; margin-bottom:10px}
+.result pre{border:0; background:none; padding:0; font-size:.78rem}
+.badge{font-family:var(--font-body); font-size:.68rem; font-weight:600; letter-spacing:.02em;
+  text-transform:none; padding:2px 8px; border-radius:99px}
+.badge.ok{background:var(--ok-bg); color:var(--ok)}
+.badge.warn{background:var(--warn-bg); color:var(--warn)}
+
+/* encadrés */
+.note{border:1px solid var(--border); border-radius:4px; padding:16px 18px; background:var(--surface)}
+.note.flag{border-left:3px solid var(--accent); background:var(--accent-bg)}
+.note h4{margin:0 0 8px; font-size:.72rem; font-family:var(--font-mono); letter-spacing:.1em;
+  text-transform:uppercase; color:var(--accent)}
+.note.plain h4{color:var(--muted)}
+.note > * + *{margin-top:10px}
+
+/* tableaux */
+.tablewrap{overflow-x:auto; border:1px solid var(--border); border-radius:4px}
+table{border-collapse:collapse; width:100%; font-size:.85rem; min-width:420px}
+th,td{text-align:left; padding:9px 14px; border-bottom:1px solid var(--border); vertical-align:top}
+thead th{font-size:.7rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+  font-weight:600; background:var(--code-bg); white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right; font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums; white-space:nowrap}
+.pos{color:var(--accent); font-weight:500}
+.neg{color:var(--cool); font-weight:500}
+
+/* figures */
+figure{margin:0; border:1px solid var(--border); border-radius:4px; overflow:hidden;
+  background:var(--surface)}
+figure img{display:block; width:100%; max-width:100%; background:#fff}
+figcaption{font-size:.78rem; color:var(--muted); padding:10px 14px; border-top:1px solid var(--border)}
+
+/* listes */
+ul.clean{margin:0; padding-left:1.15em}
+ul.clean li{margin-bottom:7px}
+ul.clean li::marker{color:var(--faint)}
+dl.qa{margin:0}
+dl.qa dt{font-weight:600; margin-top:20px}
+dl.qa dt:first-child{margin-top:0}
+dl.qa dd{margin:6px 0 0; color:var(--muted)}
+
+.cols{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px}
+.cols > *{min-width:0}
+footer{border-top:1px solid var(--border); margin-top:48px; padding-top:20px;
+  font-size:.82rem; color:var(--faint)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Déploiement d'applications intelligentes · MLOps</p>
+  <h1>TP 8 — Appliquer des techniques XAI</h1>
+  <p class="lede">Expliquer le paiement bloqué de M<sup>me</sup> Benali avec cinq outils différents,
+  démasquer une fuite de données, mesurer l'équité, et poser un garde-fou d'explicabilité
+  automatique dans le pipeline.</p>
+  <div class="meta">
+    <span>Poste : <b>macOS / zsh</b></span>
+    <span>Env. : <b>~/envs/env-global</b> · Python 3.11.15</span>
+    <span>Projet : <b>Tp8/tp-mlops</b></span>
+    <span>Date : <b>13 novembre 2026</b></span>
+  </div>
+</header>
+
+<nav class="toc">
+  <p>Déroulement</p>
+  <ol>
+    <li><a href="#env"><span class="n">00</span><span>Environnement et correctif données</span></a></li>
+    <li><a href="#e1"><span class="n">01</span><span>Importance globale</span></a></li>
+    <li><a href="#e2"><span class="n">02</span><span>PDP et ICE</span></a></li>
+    <li><a href="#e3"><span class="n">03</span><span>SHAP local</span></a></li>
+    <li><a href="#e4"><span class="n">04</span><span>SHAP global</span></a></li>
+    <li><a href="#e5"><span class="n">05</span><span>LIME et stabilité</span></a></li>
+    <li><a href="#e6"><span class="n">06</span><span>Contrefactuels</span></a></li>
+    <li><a href="#e7"><span class="n">07</span><span>Fuite de données</span></a></li>
+    <li><a href="#e8"><span class="n">08</span><span>Modèles lisibles</span></a></li>
+    <li><a href="#e9"><span class="n">09</span><span>EBM, monotonie, substitut</span></a></li>
+    <li><a href="#e10"><span class="n">10</span><span>Équité (Fairlearn)</span></a></li>
+    <li><a href="#e11"><span class="n">11</span><span>MLflow et fiche modèle</span></a></li>
+    <li><a href="#e12"><span class="n">12</span><span>Orange</span></a></li>
+    <li><a href="#e13"><span class="n">13</span><span>H2O</span></a></li>
+    <li><a href="#e14"><span class="n">14</span><span>Garde-fou Prefect</span></a></li>
+    <li><a href="#e15"><span class="n">15</span><span>Synthèse cinq outils</span></a></li>
+    <li><a href="#questions"><span class="n">Q</span><span>Questions du compte rendu</span></a></li>
+    <li><a href="#livrables"><span class="n">L</span><span>Livrables et services</span></a></li>
+  </ol>
+</nav>
+
+<!-- ÉTAPE 0 -->
+<section id="env">
+  <h2>Étape 0 — Environnement</h2>
+
+  <div class="step">
+    <h3>Installation dans l'environnement global</h3>
+    <p class="goal">Toutes les bibliothèques d'explicabilité vont dans <code>~/envs/env-global</code>,
+    utilisé tel quel au lieu d'un <code>.venv</code> par TP. Les blocs PowerShell
+    <code>@' ... '@</code> de l'énoncé deviennent des heredocs zsh.</p>
+
+<pre><code>~/envs/env-global/bin/pip install shap lime interpret fairlearn matplotlib prefect h2o
+~/envs/env-global/bin/python -c "import shap, lime, interpret, fairlearn; print(shap.__version__)"</code></pre>
+
+    <div class="result">
+      <div class="result-label">Versions obtenues <span class="badge ok">conforme</span></div>
+<pre>shap 0.51.0      lime 0.2.0.1     interpret 0.7.8    fairlearn 0.15.0
+scikit-learn 1.9.1   pandas 2.3.3   numpy 2.3.5   mlflow 3.16.1   prefect 3.9.2</pre>
+    </div>
+
+    <p>Les scripts sont lancés depuis <code>tp-mlops</code> avec <code>PYTHONPATH=src</code>, pour que
+    <code>xai_commun.py</code> soit importable tout en gardant <code>models/</code> et <code>data/</code>
+    relatifs au dossier du projet.</p>
+  </div>
+
+  <div class="step">
+    <h3>Le correctif à appliquer avant de commencer</h3>
+    <p class="goal">Les prérequis demandent la forêt du TP 3. Deux couples modèle/données
+    coexistaient dans les TP précédents, et le mauvais choix fausse tout le TP.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Source</th><th class="num">Montant moyen</th><th>Version</th><th class="num">P(fraude) Benali</th></tr></thead>
+        <tbody>
+          <tr><td><code>TP4</code> à <code>TP7</code></td><td class="num">1 488 MAD</td><td>DVC v2 (×1,69)</td><td class="num">0,790 <span class="badge warn">écart</span></td></tr>
+          <tr><td><code>Tp1,2,3</code></td><td class="num">880 MAD</td><td>DVC v1 — TP 3</td><td class="num">0,8899 <span class="badge ok">conforme</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note flag">
+      <h4>Pourquoi l'écart</h4>
+      <p>Avec le couple TP7, tous les chiffres « de forme » tombaient juste — F1 0,8636, MDI
+      0,480 / 0,236 / 0,191 / 0,093, PDP 0,004 à 0,447 — mais l'arbre coupait à
+      <b>2 544,6 MAD</b> au lieu de 1 505,7, soit exactement 1 505,7 × 1,69. Le dossier de
+      M<sup>me</sup> Benali est figé à 1 800 MAD : sur des montants multipliés par 1,69,
+      1 800 MAD est devenu un petit paiement, d'où P = 0,790.</p>
+      <p>Une transformation monotone du montant ne change ni la structure des arbres, ni le F1,
+      ni les importances — seulement les seuils. C'est pourquoi tous les contrôles « de forme »
+      passaient malgré des données fausses.</p>
+    </div>
+
+<pre><code>cp ../../Tp1,2,3/tp-mlops/data/transactions.csv  data/
+cp ../../Tp1,2,3/tp-mlops/models/model.pkl       models/</code></pre>
+
+    <p class="filename">src/xai_commun.py — module commun, importé par tous les scripts</p>
+<pre><code>import joblib, pandas as pd
+from sklearn.model_selection import train_test_split
+m = joblib.load('models/model.pkl')                 <span class="cm"># forêt du TP 2/3 (300 arbres)</span>
+df = pd.read_csv('data/transactions.csv')
+X, y = df.drop(columns='fraude'), df['fraude']
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.25, random_state=42)
+CAS = pd.DataFrame([{'montant': 1800.0, 'anciennete': 30, 'freq_24h': 4, 'nuit': 1}])</code></pre>
+  </div>
+</section>
+
+<!-- PARTIE A -->
+<section id="e1">
+  <h2>Partie A — Les exemples du cours en Python</h2>
+
+  <div class="step">
+    <div class="step-head"><span class="step-num">01</span><h3>Importance globale : MDI contre permutation</h3><span class="dur">15 min</span></div>
+    <p class="goal">Comparer l'importance « MDI » fournie gratuitement par la forêt et
+    l'importance par permutation, qui mesure la perte de performance quand on casse une variable.</p>
+
+    <p class="filename">src/xai_importance.py</p>
+<pre><code>from sklearn.inspection import permutation_importance
+from xai_commun import m, X, Xte, yte, CAS
+print('P(fraude) Mme Benali :', round(m.predict_proba(CAS)[0, 1], 4))
+r = permutation_importance(m, Xte, yte, scoring='f1', n_repeats=10, random_state=0)
+t = pd.DataFrame({'MDI (foret)': m.feature_importances_, 'permutation': r.importances_mean,
+                  'ecart-type': r.importances_std}, index=X.columns).round(3)
+print(t.sort_values('permutation', ascending=False).to_string())</code></pre>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>P(fraude) Mme Benali : 0.8899
+            MDI (foret)  permutation  ecart-type
+montant           0.480        0.591       0.033
+anciennete        0.236        0.264       0.030
+freq_24h          0.191        0.264       0.022
+nuit              0.093        0.193       0.016</pre>
+    </div>
+
+    <div class="note plain">
+      <h4>Lecture</h4>
+      <p>Les deux colonnes ne classent pas pareil. La MDI met <code>nuit</code> en dernier (0,093)
+      alors que la permutation lui donne 0,193. <code>nuit</code> est binaire : elle offre peu
+      d'occasions de couper un nœud — ce que compte la MDI — mais quand elle bascule, la
+      prédiction bascule — ce que mesure la permutation. La MDI est biaisée en faveur des
+      variables à nombreuses valeurs ; c'est la permutation qu'il faut lire.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e2">
+    <div class="step-head"><span class="step-num">02</span><h3>PDP et ICE : la forme de l'effet</h3><span class="dur">10 min</span></div>
+    <p class="goal">Le PDP donne l'effet moyen d'une variable ; les courbes ICE montrent ce que
+    cette moyenne cache.</p>
+
+    <p class="filename">src/xai_pdp.py</p>
+<pre><code>Xf = Xte.astype(float)            <span class="cm"># le PDP refuse les colonnes entières</span>
+PartialDependenceDisplay.from_estimator(m, Xf, ['montant', 'anciennete'], kind='both',
+                                        subsample=60, random_state=0, ax=ax)</code></pre>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>montant     PDP de 0.004 a 0.447
+anciennete  PDP de 0.033 a 0.239</pre>
+    </div>
+
+    <figure>
+      <img src="../tp-mlops/reports/pdp_ice.png" alt="PDP en pointillés et 60 courbes ICE pour montant et ancienneté">
+      <figcaption><code>reports/pdp_ice.png</code> — courbe moyenne en pointillés (PDP) et
+      60 courbes individuelles (ICE) par variable.</figcaption>
+    </figure>
+
+    <div class="note plain">
+      <h4>Lecture</h4>
+      <p>Le PDP du montant est plat jusque vers 1 000 MAD puis monte ; celui de l'ancienneté
+      descend. Les courbes ICE sont très dispersées autour de la moyenne : l'effet du montant
+      dépend fortement des autres variables, en particulier de <code>nuit</code>. La moyenne cache
+      donc des cas très différents — c'est la limite du PDP, et la raison d'être de l'ICE.</p>
+    </div>
+
+    <div class="note">
+      <h4>Si ça coince</h4>
+      <p><i>Partial dependence plots are not supported for integer data</i> : c'est pour cela que
+      le script convertit les colonnes en réels avec <code>astype(float)</code>.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e3">
+    <div class="step-head"><span class="step-num">03</span><h3>SHAP local : pourquoi ce paiement a été bloqué</h3><span class="dur">15 min</span></div>
+    <p class="goal">L'explication exigée quand la cliente demande pourquoi. On vérifie au passage
+    la propriété d'efficacité : moyenne du modèle + somme des contributions = prédiction.</p>
+
+    <p class="filename">src/xai_local.py</p>
+<pre><code>ex = shap.TreeExplainer(m)        <span class="cm"># exact et rapide pour les arbres</span>
+e = ex(CAS)[0, :, 1]              <span class="cm"># classe 1 = fraude</span>
+shap.plots.waterfall(e, show=False)</code></pre>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>moyenne du modele : 0.1153
+nuit        +0.3677
+montant     +0.3553
+anciennete  +0.0801
+freq_24h    -0.0286
+somme            : 0.8899
+prediction       : 0.8899</pre>
+    </div>
+
+    <figure>
+      <img src="../tp-mlops/reports/shap_benali.png" alt="Graphique waterfall SHAP du dossier de Mme Benali">
+      <figcaption><code>reports/shap_benali.png</code> — waterfall. La barre part de
+      E[f(X)] = 0,115 et arrive à f(x) = 0,89.</figcaption>
+    </figure>
+
+    <div class="note flag">
+      <h4>Phrase destinée à la cliente</h4>
+      <p>« Votre paiement de 1 800 dirhams a été mis en attente parce qu'il a été effectué de nuit
+      pour un montant élevé, sur un compte ouvert depuis 30 mois ; un conseiller le vérifie et
+      vous rappelle. »</p>
+      <p>Elle ne nomme que les deux causes principales — <span class="pos">nuit +0,37</span> et
+      <span class="pos">montant +0,36</span>, soit 85 % de l'écart à la moyenne — sans chiffre SHAP
+      ni jargon, et elle annonce la suite : la décision n'est pas définitive.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e4">
+    <div class="step-head"><span class="step-num">04</span><h3>SHAP global et dépendance</h3><span class="dur">10 min</span></div>
+    <p class="goal">400 explications locales agrégées donnent une vue globale qui, contrairement à
+    la MDI, reste cohérente avec ce qu'on dit à chaque client.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>montant       0.1155
+anciennete    0.0578
+nuit          0.0571
+freq_24h      0.0555</pre>
+    </div>
+
+    <div class="cols">
+      <figure>
+        <img src="../tp-mlops/reports/shap_global.png" alt="Beeswarm SHAP sur 400 transactions">
+        <figcaption><code>shap_global.png</code> — beeswarm.</figcaption>
+      </figure>
+      <figure>
+        <img src="../tp-mlops/reports/shap_montant.png" alt="Contribution SHAP du montant en fonction du montant, colorée par nuit">
+        <figcaption><code>shap_montant.png</code> — le seuil se situe vers 1 000 MAD.</figcaption>
+      </figure>
+    </div>
+
+    <div class="note plain">
+      <h4>Lecture</h4>
+      <p>Le montant domine, mais les trois autres variables se valent. Le nuage de droite situe le
+      basculement vers 1 000 MAD, et la couleur (<code>nuit</code>) montre que ce seuil descend la
+      nuit : à montant égal, un paiement nocturne contribue davantage.</p>
+      <p>Trois classements, trois réponses : MDI, permutation et SHAP ne donnent pas le même ordre.
+      Seul « le montant en tête » est robuste ; c'est la seule chose qu'on communique.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e5">
+    <div class="step-head"><span class="step-num">05</span><h3>LIME et la stabilité de l'explication</h3><span class="dur">15 min</span></div>
+    <p class="goal">Même dossier, cinq graines, deux tailles de voisinage. On note quelles
+    contributions changent de signe.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours à la 3<sup>e</sup> décimale</span></div>
+<pre>regles : ['montant > 1007.36', 'nuit > 0.00',
+          '29.00 &lt; anciennete &lt;= 60.00', '3.00 &lt; freq_24h &lt;= 4.00']</pre>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Voisinage</th><th>Graine</th><th class="num">montant</th><th class="num">nuit</th>
+              <th class="num">ancienneté</th><th class="num">freq_24h</th></tr>
+        </thead>
+        <tbody>
+          <tr><td rowspan="5">500</td><td class="num">0</td><td class="num pos">+0.459</td><td class="num pos">+0.244</td><td class="num neg">−0.006</td><td class="num neg">−0.035</td></tr>
+          <tr><td class="num">1</td><td class="num pos">+0.499</td><td class="num pos">+0.244</td><td class="num pos">+0.060</td><td class="num neg">−0.018</td></tr>
+          <tr><td class="num">2</td><td class="num pos">+0.406</td><td class="num pos">+0.207</td><td class="num pos">+0.002</td><td class="num neg">−0.021</td></tr>
+          <tr><td class="num">3</td><td class="num pos">+0.384</td><td class="num pos">+0.192</td><td class="num pos">+0.015</td><td class="num neg">−0.028</td></tr>
+          <tr><td class="num">4</td><td class="num pos">+0.479</td><td class="num pos">+0.189</td><td class="num neg">−0.005</td><td class="num neg">−0.035</td></tr>
+          <tr><td rowspan="5">2 000</td><td class="num">0</td><td class="num pos">+0.483</td><td class="num pos">+0.182</td><td class="num pos">+0.026</td><td class="num pos">+0.001</td></tr>
+          <tr><td class="num">1</td><td class="num pos">+0.429</td><td class="num pos">+0.236</td><td class="num pos">+0.032</td><td class="num neg">−0.037</td></tr>
+          <tr><td class="num">2</td><td class="num pos">+0.440</td><td class="num pos">+0.180</td><td class="num pos">+0.025</td><td class="num pos">+0.012</td></tr>
+          <tr><td class="num">3</td><td class="num pos">+0.455</td><td class="num pos">+0.205</td><td class="num pos">+0.020</td><td class="num neg">−0.016</td></tr>
+          <tr><td class="num">4</td><td class="num pos">+0.455</td><td class="num pos">+0.228</td><td class="num pos">+0.034</td><td class="num neg">−0.003</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note flag">
+      <h4>Ce qu'il faut voir</h4>
+      <p><b>Stables :</b> <code>montant</code> (+0,38 à +0,50, toujours positif) et <code>nuit</code>
+      (+0,18 à +0,24, toujours positif).<br>
+      <b>Instables :</b> <code>anciennete</code> change de signe avec 500 voisins
+      (−0,006 à +0,060) ; <code>freq_24h</code> change de signe avec 2 000 voisins
+      (−0,037 à +0,012).</p>
+      <p><b>Règle à adopter avant de communiquer :</b> ne citer une contribution que si son signe
+      est le même sur au moins cinq tirages, et jamais une variable dont la contribution est de
+      l'ordre du bruit. Ici, on ne parle que du montant et de l'heure.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e6">
+    <div class="step-head"><span class="step-num">06</span><h3>Contrefactuels : qu'aurait-il fallu ?</h3><span class="dur">10 min</span></div>
+    <p class="goal">Une explication sans recours n'en est pas une. On cherche le plus petit
+    changement qui fait repasser la probabilité sous 0,5.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>situation reelle       : P = 0.89
+meme paiement de jour  : P = 0.098
+montant &lt;= 530 MAD     : P = 0.418
+anciennete >= 92 mois  : P = 0.39</pre>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Contrefactuel</th><th>Actionnable ?</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td>Payer de jour</td><td>Oui — elle choisit l'heure</td><td>À retenir. Très efficace : 0,89 → 0,10.</td></tr>
+          <tr><td>Montant ≤ 530 MAD</td><td>Oui, mais inutile</td><td>Si elle doit payer 1 800 MAD, fractionner serait un conseil de contournement, et ferait monter <code>freq_24h</code>.</td></tr>
+          <tr><td>Ancienneté ≥ 92 mois</td><td>Non</td><td>Elle ne peut pas rajeunir son compte de 62 mois. Explication sans recours — précisément ce que le RGPD et la loi 09-08 refusent.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note flag">
+      <h4>Contrefactuel retenu</h4>
+      <p>« Le même paiement effectué en journée ne serait pas mis en attente. »</p>
+    </div>
+  </div>
+
+  <div class="step" id="e7">
+    <div class="step-head"><span class="step-num">07</span><h3>Démasquer une fuite de données</h3><span class="dur">10 min</span></div>
+    <p class="goal">On ajoute une colonne <code>statut_enquete</code>, connue seulement après
+    l'enquête de la banque. Le score s'envole ; l'importance par permutation dénonce la colonne.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>F1 avec la colonne : 0.9323       <span class="cm">(contre 0.8636 sans)</span>
+statut_enquete    0.754
+montant           0.285
+nuit              0.056
+anciennete        0.046
+freq_24h          0.045</pre>
+    </div>
+
+    <div class="note plain">
+      <h4>Lecture</h4>
+      <p>C'est l'importance par permutation qui dénonce la colonne : <code>statut_enquete</code>
+      pèse 0,754, presque trois fois le montant, alors qu'aucune variable métier n'avait dépassé
+      0,6 jusque-là.</p>
+      <p>Un F1 qui passe de 0,86 à 0,93 sans changer de modèle aurait dû alerter à lui seul :
+      un gain de 7 points obtenu en ajoutant une seule colonne signifie presque toujours que cette
+      colonne contient la réponse. Or <code>statut_enquete</code> est le résultat de l'enquête —
+      il n'existe pas au moment où la décision doit être prise.</p>
+    </div>
+    <p>Le script enregistre aussi le modèle « tricheur » dans <code>models/model_fuite.pkl</code>,
+    réutilisé à l'étape 14.</p>
+  </div>
+
+  <div class="step" id="e8">
+    <div class="step-head"><span class="step-num">08</span><h3>Modèles lisibles : logistique et arbre</h3><span class="dur">15 min</span></div>
+    <p class="goal">Mesurer ce que coûte la lisibilité, et l'effet d'une seule variable bien
+    construite : le logarithme du montant.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+<pre>logistique, montant brut F1 = 0.7407
+logistique, log(montant) F1 = 0.8593      <span class="cm">&lt;- +0,12 pour une transformation</span>
+coefficients standardises : anciennete -2.58, freq_24h 2.75,
+                            nuit 2.23, log_montant 4.93
+cote x 0.928 par mois d'anciennete ; x 4.76 par transaction en 24 h
+
+arbre profondeur 2   :   4 feuilles, F1 = 0.2293
+arbre profondeur 3   :   8 feuilles, F1 = 0.5737
+arbre profondeur 4   :  16 feuilles, F1 = 0.6063
+arbre profondeur 6   :  50 feuilles, F1 = 0.7510
+arbre profondeur None: 206 feuilles, F1 = 0.7556
+foret                : F1 = 0.8636
+
+Mme Benali : feuille 13 | P = 0.983</pre>
+    </div>
+
+    <div class="note flag">
+      <h4>L'arbre de profondeur 3 réécrit en trois règles</h4>
+      <ul class="clean">
+        <li><b>SI</b> montant &gt; 1 505,7 MAD <b>ET</b> nuit <b>ALORS</b> fraude
+        <span class="dur">— quelle que soit l'ancienneté : les deux feuilles concluent 1</span></li>
+        <li><b>SI</b> montant &gt; 1 505,7 MAD <b>ET</b> de jour <b>ET</b> ancienneté ≤ 69,5 mois
+        <b>ALORS</b> fraude</li>
+        <li><b>SINON</b> légitime</li>
+      </ul>
+      <p>Chemin de M<sup>me</sup> Benali : montant 1 800 &gt; 1 505,7 → <code>nuit</code> = 1 →
+      ancienneté 30 ≤ 64 → <b>feuille 13</b>, P = 0,983.</p>
+    </div>
+
+    <div class="note plain">
+      <h4>Quel modèle mettre en production pour bloquer des paiements ?</h4>
+      <p>La logistique avec <code>log(montant)</code>. Elle perd 0,004 de F1 sur la forêt
+      (0,8593 contre 0,8636), ce qui est dans le bruit, et elle donne gratuitement ce que la forêt
+      ne donne qu'au prix d'un calcul SHAP : une formule stable, des coefficients auditables — la
+      cote est multipliée par 0,93 par mois d'ancienneté — et la même explication pour tout le
+      monde. Quand la décision bloque de l'argent et doit être justifiée à un client et à un
+      régulateur, cet écart de 0,004 ne justifie pas la boîte noire. L'arbre, lui, est le plus
+      lisible mais coûte trop cher : 0,5737 à profondeur 3.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e9">
+    <div class="step-head"><span class="step-num">09</span><h3>EBM, contrainte de monotonie, modèle de substitution</h3><span class="dur">15 min</span></div>
+    <p class="goal">Trois idées : un modèle dont l'explication <i>est</i> le modèle, l'injection
+    du bon sens métier, et l'arbre court qui tente d'imiter la forêt.</p>
+
+    <div class="result diff">
+      <div class="result-label">Résultat obtenu <span class="badge warn">écart de 3<sup>e</sup> décimale</span></div>
+<pre>EBM            F1 = 0.8538
+Mme Benali     : {'montant': 5.63, 'anciennete': 1.73, 'freq_24h': 0.04,
+                  'nuit': 4.33} + constante -7.66  ->  P = 0.983
+
+boosting sans contrainte  F1 = 0.8390
+boosting avec contrainte  F1 = 0.8527
+
+substitut prof. 3 : accord 92.1%, accord sur les fraudes de la foret 56.9%
+substitut prof. 5 : accord 95.4%, accord sur les fraudes de la foret 74.6%</pre>
+    </div>
+
+    <p>Le cours annonce 5,69 / 1,74 / 0,04 / 4,37 et −7,73 → 0,984 ; on obtient 5,63 / 1,73 / 0,04 /
+    4,33 et −7,66 → 0,983. L'écart vient de la version d'<code>interpret</code> et ne change rien à
+    la lecture. Le F1 de l'EBM, lui, est identique au centième près.</p>
+
+    <div class="note flag">
+      <h4>Vérification à la main de l'explication EBM</h4>
+      <p>−7,66 + 5,63 + 1,73 + 0,04 + 4,33 = <b>4,07</b>, et 1 / (1 + e<sup>−4,07</sup>) =
+      <b>0,983</b>. L'explication de l'EBM n'est pas une approximation du modèle : <i>c'est</i>
+      le modèle.</p>
+    </div>
+
+    <figure>
+      <img src="../tp-mlops/reports/monotonie.png" alt="P(fraude) moyenne en fonction de l'ancienneté, avec et sans contrainte de monotonie">
+      <figcaption><code>reports/monotonie.png</code> — sans contrainte, le risque remonte vers
+      45 mois.</figcaption>
+    </figure>
+
+    <div class="note plain">
+      <h4>Lecture</h4>
+      <p><b>Monotonie :</b> sans contrainte, la courbe remonte vers 45 mois d'ancienneté — le modèle
+      apprend un creux du jeu de données qu'aucun métier ne saurait justifier. Avec la contrainte de
+      décroissance, la courbe descend proprement <i>et</i> le F1 monte (0,8527 contre 0,8390). Ici,
+      imposer le bon sens métier ne coûte rien : cela corrige du surapprentissage.</p>
+      <p><b>Substitut :</b> pourquoi 92 % d'accord global ne cachent que 57 % d'accord sur les
+      fraudes ? Les fraudes représentent 11,4 % des transactions. Un substitut qui recopierait
+      « légitime » partout obtiendrait déjà 88,6 % d'accord. Les 92 % mesurent donc surtout la
+      capacité à reproduire le « non », c'est-à-dire le cas facile. Sur les 11,4 % qui comptent —
+      ceux où l'on bloque de l'argent — l'arbre court se trompe une fois sur deux. Un substitut
+      global n'est pas une explication fiable de la décision individuelle.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e10">
+    <div class="step-head"><span class="step-num">10</span><h3>Mesurer l'équité avec Fairlearn</h3><span class="dur">10 min</span></div>
+    <p class="goal">Un groupe A/B fictif, plus fréquent chez les clients récents, est attribué aux
+    transactions de test. Le modèle ne le voit jamais.</p>
+
+    <div class="result">
+      <div class="result-label">Résultat obtenu <span class="badge ok">identique au cours</span></div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Groupe</th><th class="num">Taux d'alerte</th><th class="num">Fausses alertes</th><th class="num">Rappel</th><th class="num">Fraude réelle</th></tr></thead>
+        <tbody>
+          <tr><td>A</td><td class="num">0.0783</td><td class="num">0.0108</td><td class="num">0.8462</td><td class="num">0.0807</td></tr>
+          <tr><td>B</td><td class="num">0.1506</td><td class="num"><b>0.0213</b></td><td class="num">0.8551</td><td class="num">0.1551</td></tr>
+          <tr><td>Écart</td><td class="num">0.0723</td><td class="num">0.0105</td><td class="num">0.0089</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    </div>
+
+    <div class="note flag">
+      <h4>Le modèle ne voit pas le groupe, et pourtant</h4>
+      <p>Les clients honnêtes du groupe B subissent deux fois plus de fausses alertes
+      (2,13 % contre 1,08 %). L'explication est dans l'ancienneté : le groupe B a été construit
+      pour être plus fréquent chez les clients récents, et l'ancienneté est l'une des variables
+      les plus influentes du modèle. Elle sert de <b>proxy</b> au groupe. Supprimer la variable
+      sensible ne suffit donc jamais à rendre un modèle équitable — il faut mesurer.</p>
+    </div>
+
+    <div class="note plain">
+      <h4>Quelle métrique d'équité choisir ?</h4>
+      <p>Pas la parité démographique (taux d'alerte) : l'écart de 0,072 reflète surtout un écart
+      réel de fraude (8,1 % contre 15,5 %) ; égaliser les taux d'alerte reviendrait à
+      sous-surveiller B. Pas le rappel non plus : il est déjà égal (0,0089 d'écart).</p>
+      <p>La métrique qui compte ici est le <b>taux de fausses alertes</b>, parce que c'est elle qui
+      mesure le préjudice subi par un client innocent. C'est l'égalité des chances au sens strict :
+      à comportement honnête égal, même probabilité d'être dérangé. L'écart de 0,0105 devient donc
+      une métrique suivie, au même titre que le F1.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e11">
+    <div class="step-head"><span class="step-num">11</span><h3>Journaliser les explications et rédiger la fiche modèle</h3><span class="dur">15 min</span></div>
+    <p class="goal">Les explications doivent vivre avec la version du modèle, pas dans un dossier
+    oublié.</p>
+
+<pre><code>mlflow server --host 127.0.0.1 --port 5000 \
+              --backend-store-uri sqlite:///mlflow.db \
+              --default-artifact-root ./mlartifacts
+python src/journaliser.py</code></pre>
+
+    <div class="result">
+      <div class="result-label">Run enregistré <span class="badge ok">vérifié côté serveur</span></div>
+<pre>exp 1  tp8-explicabilite
+   run 89d3c989  xai-foret-v1  FINISHED
+   metrics   : f1 = 0.8636 · ecart_fausses_alertes = 0.0105
+   artifacts : explications/ (5 images) + MODEL_CARD.md
+   tag       : revue = "a valider par le metier"</pre>
+    </div>
+
+    <div class="note">
+      <h4>Attention au port 5000 sous macOS</h4>
+      <p>Le Récepteur AirPlay de macOS écoute aussi sur le port 5000, en IPv6.
+      <code>http://localhost:5000</code> renvoie alors <code>403 Forbidden — Server: AirTunes</code>,
+      donc une page blanche. Il faut utiliser <code>http://127.0.0.1:5000</code>, ou lancer MLflow
+      sur un autre port (ici aussi sur 5002, où <code>localhost</code> fonctionne).</p>
+    </div>
+
+    <div class="note plain">
+      <h4>Rubrique « Limites connues » de <code>MODEL_CARD.md</code></h4>
+      <ul class="clean">
+        <li>Explications valables pour cette version du modèle et la version DVC v1 des données ;
+        à régénérer à chaque réentraînement.</li>
+        <li>LIME instable sur <code>anciennete</code> (change de signe à 500 voisins) et
+        <code>freq_24h</code> (à 2 000) : ne pas citer ces deux variables à un client.</li>
+        <li>Groupes A/B fictifs : la mesure d'équité est une démonstration, pas un audit.</li>
+        <li>Aucun contrefactuel n'est vérifié comme atteignable : « de jour » l'est,
+        « 92 mois d'ancienneté » ne l'est pas, le script ne fait pas la différence.</li>
+        <li>Le substitut arbre n'explique correctement que 57 % des fraudes signalées par la
+        forêt : il ne doit pas servir à justifier une décision individuelle.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- PARTIE B -->
+<section id="e12">
+  <h2>Partie B — Les mêmes explications avec les outils des TP 5 à 7</h2>
+
+  <div class="step">
+    <div class="step-head"><span class="step-num">12</span><h3>Orange : les mêmes explications sans code</h3><span class="dur">30 min</span></div>
+    <p class="goal">L'add-on « Explain » ajoute à Orange une catégorie de widgets qui reposent sur
+    SHAP. Le workflow est déjà construit : il suffit de l'ouvrir.</p>
+
+    <div class="result">
+      <div class="result-label">Fichier fourni <span class="badge ok">validé par le lecteur d'Orange</span></div>
+<pre>workflows/explication-tp8.ows     8 widgets, 11 liaisons
+
+File (transactions) --Data--------------&gt; Data Sampler
+Data Sampler        --Data Sample-------&gt; Random Forest      (100 arbres, replicable)
+Random Forest       --Model------------&gt; Feature Importance, Explain Model, ICE
+Data Sampler        --Remaining Data---&gt; Feature Importance, Explain Model, ICE
+Random Forest       --Model------------&gt; Explain Prediction
+Data Sampler        --Data Sample------&gt; Explain Prediction  (Background Data)
+File (Mme Benali)   --Data-------------&gt; Explain Prediction  (Data)</pre>
+    </div>
+
+    <p>Les réglages sont enregistrés dans le fichier : chemins des deux CSV, échantillon 75 %
+    stratifié et réplicable, forêt de 100 arbres avec <i>Replicable training</i> coché.</p>
+
+    <div class="note plain">
+      <h4>Deux fichiers au format natif d'Orange</h4>
+      <p>Orange lit un en-tête sur trois lignes — noms, types, drapeaux — qui évite d'avoir à
+      déclarer la cible à la souris dans le widget File :</p>
+<pre><code>montant,anciennete,freq_24h,nuit,fraude
+continuous,continuous,continuous,0 1,0 1
+,,,,class
+833.89,4,3,0,0</code></pre>
+      <p>Vérifié avec le lecteur d'Orange : <code>fraude</code> est bien la classe (discrète 0/1)
+      et <code>nuit</code> est discrète. <code>data/benali-orange.csv</code> déclare pour
+      <code>nuit</code> les mêmes deux valeurs <code>0 1</code> bien que seule la valeur 1 y
+      figure — sans cela, son domaine ne correspondrait pas à celui du modèle.</p>
+    </div>
+
+    <h4 style="font-family:var(--font-body);font-size:.95rem;margin-top:4px">Ce qui reste à faire à l'écran</h4>
+    <ol class="clean" style="padding-left:1.3em">
+      <li><b>Installer l'add-on</b> — il n'est pas encore sur le poste. Orange &gt; Options &gt;
+      Add-ons &gt; cocher <b>Explain</b> &gt; OK, puis redémarrer Orange. Sans lui, les quatre
+      widgets Explain s'affichent en erreur à l'ouverture.</li>
+      <li><b>Ouvrir</b> <code>workflows/explication-tp8.ows</code>.</li>
+      <li>Dans Explain Model, ICE et Explain Prediction : régler <i>Target class</i> sur
+      <b>1</b>. C'est un réglage contextuel, il ne peut pas être inscrit dans le fichier.</li>
+      <li>Dans ICE, choisir la variable <code>montant</code>.</li>
+    </ol>
+
+    <div class="note flag">
+      <h4>Deux différences à expliquer</h4>
+      <p><b>1.</b> Orange traite <code>nuit</code> comme catégorielle : elle devient deux colonnes
+      (nuit=0 et nuit=1) et sa contribution se partage entre elles (0,18 + 0,17). La contribution
+      de la variable est leur <i>somme</i>, +0,36.</p>
+      <p><b>2.</b> Ce n'est pas le même modèle qu'en partie A — 100 arbres, autre découpage — d'où
+      P = 0,91 au lieu de 0,89. Le diagnostic, lui, est identique : montant et nuit.</p>
+    </div>
+
+    <div class="note">
+      <h4>Si ça coince</h4>
+      <p>Si la valeur de base vaut 0,89 et la prédiction 0,09, la classe cible est restée sur 0 :
+      la repasser à 1.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e13">
+    <div class="step-head"><span class="step-num">13</span><h3>H2O : expliquer le modèle de la plateforme AutoML</h3><span class="dur">20 min</span></div>
+    <p class="goal">Les « Stacked Ensemble » ne fournissent pas de contributions SHAP : on explique
+    donc le meilleur modèle XGBoost de la même recherche. H2O renvoie les contributions en
+    log-cote, avec un terme constant <code>BiasTerm</code>.</p>
+
+<pre><code><span class="cm"># terminal 1 : la plateforme</span>
+JAR=$(~/envs/env-global/bin/python -c "import h2o,os;print(os.path.dirname(h2o.__file__))")/backend/bin/h2o.jar
+java -jar $JAR -port 54321
+
+<span class="cm"># terminal 2</span>
+python src/h2o_xai.py</code></pre>
+
+    <div class="result diff">
+      <div class="result-label">État <span class="badge warn">en attente</span></div>
+<pre>Le script src/h2o_xai.py est écrit et prêt.
+L'installation du paquet h2o (266 Mo) n'était pas terminée au moment
+de la rédaction : le téléchargement a été coupé une première fois
+(Connection broken) et relancé.</pre>
+    </div>
+
+    <div class="note">
+      <h4>Pourquoi ne pas réutiliser le jar du TP 6</h4>
+      <p>Le <code>h2o.jar</code> du TP 6 est marqué <code>dataless</code> par macOS : le dossier
+      Desktop est synchronisé avec iCloud et les fichiers des TP précédents ont été évincés du
+      disque. <code>java -jar</code> restait donc muet — il attendait le rapatriement des 279 Mo.
+      C'est la même cause qui a ralenti la copie de <code>model.pkl</code> au début du TP.</p>
+    </div>
+
+    <div class="note">
+      <h4>Pourquoi ne pas utiliser <code>xgb.shap_summary_plot()</code></h4>
+      <p>Avec H2O 3.46 et numpy 2, les graphiques intégrés d'H2O échouent
+      (<i>'cols_py' expects 2 but was passed 3</i>). On récupère donc les contributions avec
+      <code>predict_contributions</code> et on trace le graphique avec <code>shap</code> :
+      même information, sans le bogue.</p>
+    </div>
+  </div>
+
+  <div class="step" id="e14">
+    <div class="step-head"><span class="step-num">14</span><h3>Prefect : un garde-fou d'explicabilité automatique</h3><span class="dur">20 min</span></div>
+    <p class="goal">Si une variable inconnue au moment de la décision apparaît dans les
+    importances, ou si une seule variable écrase toutes les autres, le modèle est refusé.</p>
+
+    <p class="filename">src/flow_xai.py — les deux garde-fous</p>
+<pre><code>AUTORISEES = {'montant', 'anciennete', 'freq_24h', 'nuit'}
+
+interdites = set(imp.index) - AUTORISEES
+if interdites:                    <span class="cm"># garde-fou 1 : variable inconnue à la décision</span>
+    raise ValueError(f'variables non autorisees : {sorted(interdites)}')
+part = imp.iloc[0] / imp.clip(lower=0).sum()
+if part > 0.6:                    <span class="cm"># garde-fou 2 : une variable écrase les autres</span>
+    raise ValueError(f'{imp.index[0]} represente {part:.0%} de l\'importance')</code></pre>
+
+    <div class="result">
+      <div class="result-label">1<sup>er</sup> lancement · <code>models/model.pkl</code>
+        <span class="badge ok">Completed</span></div>
+<pre>importances : montant 0.586, freq_24h 0.283, anciennete 0.264, nuit 0.194
+explications plausibles : montant en tete (44%)
+Flow run 'olivine-mussel' - Finished in state Completed()</pre>
+    </div>
+
+    <div class="result diff">
+      <div class="result-label">2<sup>e</sup> lancement · <code>models/model_fuite.pkl</code>
+        <span class="badge warn">Failed — refus attendu</span></div>
+<pre>importances : statut_enquete 0.754, montant 0.285, nuit 0.056, ...
+ValueError: variables non autorisees : ['statut_enquete']
+Flow run 'colorful-woodpecker' - Finished in state Failed(...)</pre>
+    </div>
+
+    <p>Les deux exécutions apparaissent dans l'interface Prefect, l'une verte, l'autre rouge.
+    Cette tâche est à ajouter au flux <code>reentrainement</code> du TP 7, entre l'évaluation
+    et la notification.</p>
+
+    <div class="note flag">
+      <h4>Et si la colonne fautive s'appelait <code>montant_verifie</code> ?</h4>
+      <p>Le garde-fou 1 ne verrait rien : le nom est plausible. C'est le garde-fou 2 qui la
+      détecterait. Sur le modèle avec fuite, la part de la variable en tête vaut</p>
+      <p style="font-family:var(--font-mono);font-size:.82rem">
+      0,754 / (0,754 + 0,285 + 0,056 + 0,046 + 0,045) = <b>64 %</b></p>
+      <p>au-dessus du seuil de 60 % : le flux échoue quand même, avec le message
+      « <code>statut_enquete represente 64% de l'importance</code> ». Un troisième garde-fou serait
+      utile : comparer le F1 au F1 de référence et refuser un gain anormal — 0,9323 contre 0,8636,
+      soit +8 % sans changement de modèle.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ÉTAPE 15 -->
+<section id="e15">
+  <h2>Étape 15 — Synthèse : le même dossier, cinq outils</h2>
+
+  <div class="step">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Outil</th><th class="num">P(fraude)</th><th>Deux causes principales</th>
+              <th>Forme</th><th>Exact ?</th><th>Code</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Forêt + SHAP</td><td class="num">0,8899</td>
+              <td><span class="pos">nuit +0,37</span>, <span class="pos">montant +0,36</span></td>
+              <td>probabilité</td><td>exact</td><td>~10 lignes</td></tr>
+          <tr><td>Forêt + LIME</td><td class="num">0,8899</td>
+              <td><span class="pos">montant +0,45</span>, <span class="pos">nuit +0,21</span></td>
+              <td>règle</td><td>approché</td><td>~10 lignes</td></tr>
+          <tr><td>EBM (InterpretML)</td><td class="num">0,983</td>
+              <td><span class="pos">montant +5,63</span>, <span class="pos">nuit +4,33</span></td>
+              <td>log-cote</td><td>exact</td><td>~5 lignes</td></tr>
+          <tr><td>Orange, Explain</td><td class="num">0,91</td>
+              <td><span class="pos">montant +0,38</span>, <span class="pos">nuit +0,36</span></td>
+              <td>probabilité</td><td>exact</td><td>aucun</td></tr>
+          <tr><td>H2O XGBoost</td><td class="num">0,975</td>
+              <td><span class="pos">nuit +3,38</span>, <span class="pos">montant +3,02</span></td>
+              <td>log-cote</td><td>exact</td><td>plateforme</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note flag">
+      <h4>Comment comparer honnêtement des explications venant d'outils différents</h4>
+      <ul class="clean">
+        <li><b>Ramener à la même échelle.</b> SHAP sur la forêt donne des probabilités, l'EBM et
+        H2O des log-cotes. Un +5,63 de l'EBM et un +0,36 de SHAP ne sont pas comparables en
+        valeur ; seuls le signe, le rang et la part relative le sont.</li>
+        <li><b>Additionner ce que l'outil a éclaté.</b> Orange sépare <code>nuit</code> en deux
+        colonnes (+0,18 et +0,17) : la contribution de la variable est leur somme, +0,36.</li>
+        <li><b>Ne comparer que des modèles comparables.</b> Orange entraîne 100 arbres sur un autre
+        découpage, H2O un XGBoost : les niveaux (0,89 / 0,91 / 0,983 / 0,975) diffèrent
+        normalement.</li>
+        <li><b>Comparer les classements, pas les nombres.</b> Les cinq outils disent la même chose :
+        montant et nuit en tête, ancienneté ensuite, <code>freq_24h</code> négligeable ou négative.
+        C'est cette convergence qui fait preuve, pas la coïncidence des chiffres.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- QUESTIONS -->
+<section id="questions">
+  <h2>Questions du compte rendu</h2>
+  <div class="step">
+    <dl class="qa">
+      <dt>1 · La phrase et le contrefactuel pour M<sup>me</sup> Benali. Pourquoi pas « ayez 92 mois d'ancienneté » ?</dt>
+      <dd>Phrase : « Votre paiement de 1 800 dirhams a été mis en attente parce qu'il a été effectué
+      de nuit pour un montant élevé, sur un compte ouvert depuis 30 mois ; un conseiller le vérifie
+      et vous rappelle. » Contrefactuel : « le même paiement effectué en journée ne serait pas mis
+      en attente » (0,89 → 0,10). « 92 mois d'ancienneté » n'est pas actionnable : elle ne peut pas
+      rajeunir son compte de 62 mois. Ce serait une explication sans recours.</dd>
+
+      <dt>2 · MDI, permutation et SHAP global donnent-ils le même classement ? La différence sur <code>nuit</code>.</dt>
+      <dd>Non. <code>nuit</code> est binaire : elle offre peu d'occasions de couper un nœud, ce que
+      compte la MDI (0,093), mais quand elle bascule la prédiction bascule, ce que mesure la
+      permutation (0,193). La MDI est biaisée vers les variables à nombreuses valeurs. Seul
+      « le montant en tête » est commun aux trois classements.</dd>
+
+      <dt>3 · LIME : quelles contributions sont stables ? Quelle règle avant de communiquer ?</dt>
+      <dd>Stables : montant (+0,38 à +0,50) et nuit (+0,18 à +0,24), toujours positifs. Instables :
+      ancienneté à 500 voisins, freq_24h à 2 000 voisins — les deux changent de signe. Règle :
+      ne citer une contribution que si son signe est identique sur au moins cinq tirages.</dd>
+
+      <dt>4 · À l'étape 7, quelle information a révélé la fuite ? Pourquoi un F1 de 0,93 aurait dû alerter ?</dt>
+      <dd>L'importance par permutation : <code>statut_enquete</code> pèse 0,754, presque trois fois
+      le montant. Et un gain de 7 points de F1 obtenu en ajoutant une seule colonne, sans changer
+      de modèle, signifie presque toujours que cette colonne contient la réponse.</dd>
+
+      <dt>5 · Quel modèle mettre en production pour bloquer des paiements ?</dt>
+      <dd>La logistique avec <code>log(montant)</code> : 0,8593 contre 0,8636 pour la forêt, un
+      écart dans le bruit, contre une formule stable, des coefficients auditables et la même
+      explication pour tout le monde. Quand la décision bloque de l'argent et doit être justifiée
+      à un régulateur, 0,004 de F1 ne justifie pas la boîte noire.</dd>
+
+      <dt>6 · Le modèle ne voit pas le groupe. Pourquoi B a-t-il deux fois plus de fausses alertes ? Quelle métrique ?</dt>
+      <dd>L'ancienneté sert de proxy : B a été construit plus fréquent chez les clients récents, et
+      l'ancienneté est très influente. Métrique à retenir : le taux de fausses alertes (égalité des
+      chances), parce qu'il mesure le préjudice d'un client innocent. Pas la parité démographique,
+      qui ignore l'écart réel de fraude (8,1 % contre 15,5 %).</dd>
+
+      <dt>7 · Orange partage <code>nuit</code> en deux colonnes et H2O donne des log-cotes : comment comparer honnêtement ?</dt>
+      <dd>Additionner les colonnes qu'un outil a éclatées, ne comparer que signes, rangs et parts
+      relatives — jamais les valeurs d'échelles différentes — et accepter que des modèles
+      différents donnent des niveaux différents. C'est la convergence des classements qui fait
+      preuve.</dd>
+
+      <dt>8 · Si la colonne fautive s'appelait <code>montant_verifie</code>, quel garde-fou la détecterait ?</dt>
+      <dd>Le garde-fou 2, celui de la concentration. La part de la variable en tête vaut
+      0,754 / 1,186 = <b>64 %</b>, au-dessus du seuil de 60 % : le flux échoue quand même.</dd>
+
+      <dt>9 · Quels éléments permettraient de reconstituer la décision dans six mois ?</dt>
+      <dd>La version du modèle (<code>models/model.pkl</code>, Model Registry du TP 3) ; la version
+      des données (pointeur DVC du TP 4, ici v1) ; l'explication elle-même
+      (<code>reports/shap_benali.png</code> et les quatre autres images, en artefacts du run
+      <code>xai-foret-v1</code>) ; les métriques du moment (f1 0,8636 et ecart_fausses_alertes
+      0,0105) ; le cadre d'usage et les limites (<code>MODEL_CARD.md</code>, versionné dans Git et
+      journalisé dans MLflow) ; et le code qui a produit tout cela (<code>src/</code>, commité).
+      <br><br>Il manque deux choses, à prévoir : le journal des décisions elles-mêmes — quel
+      dossier, quelle date, quelle prédiction, quelle phrase envoyée au client — et le hash du
+      commit associé à chaque run MLflow.</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- LIVRABLES -->
+<section id="livrables">
+  <h2>Livrables et services</h2>
+
+  <div class="step">
+    <h3>Fichiers produits</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Chemin</th><th>Contenu</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/</code></td><td>11 scripts : <code>xai_commun</code>, <code>xai_importance</code>, <code>xai_pdp</code>, <code>xai_local</code>, <code>xai_global</code>, <code>xai_lime</code>, <code>contrefactuel</code>, <code>fuite</code>, <code>lisibles</code>, <code>ebm_monotonie</code>, <code>equite</code>, <code>journaliser</code>, <code>flow_xai</code>, <code>h2o_xai</code></td></tr>
+          <tr><td><code>reports/</code></td><td>5 images : <code>pdp_ice</code>, <code>shap_benali</code>, <code>shap_global</code>, <code>shap_montant</code>, <code>monotonie</code></td></tr>
+          <tr><td><code>captures/</code></td><td>Sorties texte de chaque étape</td></tr>
+          <tr><td><code>MODEL_CARD.md</code></td><td>Fiche modèle, rubrique « Limites connues » complétée</td></tr>
+          <tr><td><code>data/benali.csv</code></td><td>Dossier de M<sup>me</sup> Benali</td></tr>
+          <tr><td><code>data/*-orange.csv</code></td><td>Mêmes données à l'en-tête natif d'Orange (types + classe)</td></tr>
+          <tr><td><code>workflows/explication-tp8.ows</code></td><td>Workflow Orange : 8 widgets, 11 liaisons, réglages inclus</td></tr>
+          <tr><td><code>run_tp8.sh</code></td><td>Rejoue toute la partie A d'un coup</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Deux commits : <code>xai: explications et fiche modele</code> puis
+    <code>xai: fiche modele completee, garde-fou Prefect</code>.</p>
+  </div>
+
+  <div class="step">
+    <h3>Services à lancer</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Service</th><th>Adresse</th><th>Étape</th></tr></thead>
+        <tbody>
+          <tr><td>MLflow</td><td><code>http://127.0.0.1:5000</code> — aussi <code>http://localhost:5002</code></td><td>11</td></tr>
+          <tr><td>Prefect</td><td><code>http://127.0.0.1:4200</code></td><td>14</td></tr>
+          <tr><td>H2O Flow</td><td><code>http://127.0.0.1:54321</code></td><td>13</td></tr>
+          <tr><td>Orange</td><td>application de bureau</td><td>12</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="step">
+    <h3>Barème</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Critère</th><th class="num">Points</th><th>État</th></tr></thead>
+        <tbody>
+          <tr><td>Explications locales : SHAP, phrase client, LIME et stabilité, contrefactuel (1 à 6)</td><td class="num">5</td><td><span class="badge ok">fait</span></td></tr>
+          <tr><td>Fuite démasquée et modèles interprétables mesurés (7 à 9)</td><td class="num">4</td><td><span class="badge ok">fait</span></td></tr>
+          <tr><td>Équité, journalisation MLflow et fiche modèle (10 et 11)</td><td class="num">3</td><td><span class="badge ok">fait</span></td></tr>
+          <tr><td>Orange : workflow Explain complet et lecture des résultats (12)</td><td class="num">3</td><td><span class="badge warn">workflow fourni, add-on à installer</span></td></tr>
+          <tr><td>H2O et garde-fou Prefect (13 et 14)</td><td class="num">3</td><td><span class="badge warn">Prefect fait, H2O en attente</span></td></tr>
+          <tr><td>Synthèse comparative et réponses aux questions (15)</td><td class="num">2</td><td><span class="badge ok">fait</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>TP 8 — Appliquer des techniques XAI · Déploiement d'applications intelligentes · MLOps.
+  Les images sont lues depuis <code>../tp-mlops/reports/</code> : garder ce fichier dans
+  <code>Tp8/compte-rendu/</code> pour qu'elles s'affichent.</p>
+</footer>
+
+</div>
+</body>
+</html>

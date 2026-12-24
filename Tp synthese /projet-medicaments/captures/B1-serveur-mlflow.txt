@@ -1,0 +1,10 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/mlflow server --backend-store-uri sqlite:///mlflow.db --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5002
+Registry store URI not provided. Using backend store URI.
+[MLflow] Security middleware enabled with default settings (localhost-only). To allow connections from other hosts, use --host 0.0.0.0 and configure --allowed-hosts and --cors-allowed-origins.
+2026/10/09 11:26:49 INFO:     Uvicorn running on http://127.0.0.1:5002 (Press CTRL+C to quit)
+2026/10/09 11:26:49 INFO:     Started parent process [41713]
+2026/10/09 11:26:52 INFO:     Started server process [41719]
+2026/10/09 11:26:52 INFO:     Waiting for application startup.
+2026/10/09 11:26:52 INFO:     Started server process [41717]
+2026/10/09 11:26:52 INFO:     Waiting for application startup.
+...

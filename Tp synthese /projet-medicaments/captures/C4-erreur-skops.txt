@@ -1,0 +1,65 @@
+[preparer] lignes d'entrainement : 4437
+[preparer] lignes de test        : 1480
+[preparer] variables             : 9
+[preparer] ecrit data/prepare/train.csv et data/prepare/test.csv
+[entrainer] algorithme  : boosting (boosting de gradient)
+[entrainer] hyperparam. : {'max_iter': 300, 'learning_rate': 0.1}
+[entrainer] duree       : 1.04 s
+[entrainer] ecrit models/modele.pkl
+[evaluer] f1_generique           0.8024606971975393
+[evaluer] precision_generique    0.7921727395411606
+[evaluer] rappel_generique       0.8130193905817175
+[evaluer] lignes_test            1480
+[evaluer] ecrit reports/metrics.json et reports/confusion.png
+run parent : c1583fd916014af69f6a43ac3d9f6370
+
+=== etape : preparer ===
+🏃 View run preparer at: http://127.0.0.1:5001/#/experiments/2/runs/3db7db5ad68f40b6a9f5f4865edb1d84
+🧪 View experiment at: http://127.0.0.1:5001/#/experiments/2
+
+=== etape : entrainer ===
+🏃 View run entrainer at: http://127.0.0.1:5001/#/experiments/2/runs/efa55c9c4eba414ca1b0f054eaf26810
+🧪 View experiment at: http://127.0.0.1:5001/#/experiments/2
+
+=== etape : evaluer ===
+🏃 View run evaluer at: http://127.0.0.1:5001/#/experiments/2/runs/c1f61926d8a74dc98fd5a4fec32ef602
+🧪 View experiment at: http://127.0.0.1:5001/#/experiments/2
+
+=== regle de validation : f1_generique = 0.8025 vs seuil 0.75 ===
+🏃 View run pipeline-boosting at: http://127.0.0.1:5001/#/experiments/2/runs/c1583fd916014af69f6a43ac3d9f6370
+🧪 View experiment at: http://127.0.0.1:5001/#/experiments/2
+Traceback (most recent call last):
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/sklearn/__init__.py", line 683, in _save_model
+    skops.io.load(output_path, trusted=skops_trusted_types)
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/skops/io/_persist.py", line 152, in load
+    audit_tree(tree, trusted=trusted)
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/skops/io/_audit.py", line 63, in audit_tree
+    raise UntrustedTypesFoundException(unsafe)
+skops.io.exceptions.UntrustedTypesFoundException: Untrusted types found in the file: ['sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor'].
+
+- sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor: sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor (used by HistGradientBoosting* models) stores raw node indices (left, right, feature_idx) in its nodes array that scikit-learn indexes into without bounds checking. A malicious file can set these to out-of-range values: skops loads the object successfully, but calling .predict() on it can then crash the process (segfault) or read out-of-bounds memory. If you created the file yourself or otherwise fully trust its source, you can load it with trusted=["sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"].
+
+Only add the specific types you have reviewed and trust to the `trusted` argument; avoid passing everything reported by get_untrusted_types() just to make a file load.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/pipeline.py", line 108, in <module>
+    main()
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/pipeline.py", line 93, in main
+    mlflow.sklearn.log_model(
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/sklearn/__init__.py", line 478, in log_model
+    return Model.log(
+           ^^^^^^^^^^
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/models/model.py", line 1225, in log
+    flavor.save_model(path=local_path, mlflow_model=mlflow_model, **kwargs)
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/sklearn/__init__.py", line 301, in save_model
+    _save_model(
+  File "/Users/mohamedlemine/Desktop/5IIR/1er semestre/DEPLOIEMENT D'APP-INTELLIGE/Tp/Tp synthese /projet-medicaments/.venv/lib/python3.11/site-packages/mlflow/sklearn/__init__.py", line 686, in _save_model
+    raise MlflowException(
+mlflow.exceptions.MlflowException: The saved sklearn model references untrusted types. If you are sure loading these types is safe, set the 'skops_trusted_types' parameter when calling 'log_model' or 'save_model' to the list of trusted types. Root error: Untrusted types found in the file: ['sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor'].
+
+- sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor: sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor (used by HistGradientBoosting* models) stores raw node indices (left, right, feature_idx) in its nodes array that scikit-learn indexes into without bounds checking. A malicious file can set these to out-of-range values: skops loads the object successfully, but calling .predict() on it can then crash the process (segfault) or read out-of-bounds memory. If you created the file yourself or otherwise fully trust its source, you can load it with trusted=["sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"].
+
+Only add the specific types you have reviewed and trust to the `trusted` argument; avoid passing everything reported by get_untrusted_types() just to make a file load.
+code=1

@@ -1,0 +1,9 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % sed -n "/^algorithme:/p" params.yaml; echo "MLFLOW_TRACKING_URI=$MLFLOW_TRACKING_URI"; .venv/bin/mlflow run . --env-manager local 2>&1 | grep -vE "View run|View experiment"
+algorithme: arbre
+MLFLOW_TRACKING_URI=http://127.0.0.1:5001
+2026/10/09 10:58:37 INFO mlflow.projects.utils: === Created directory /var/folders/s1/qw1n9vl17pb2b6bw_07yr3r40000gn/T/tmptd03fupj for downloading remote URIs passed to arguments of type 'path' ===
+2026/10/09 10:58:37 INFO mlflow.projects.backend.local: === Running command 'python pipeline.py' in run with ID '2e966d73a21249dcaff15715ecc00534' === 
+bash: python: command not found
+2026/10/09 10:58:37 ERROR mlflow.cli: === Run (ID '2e966d73a21249dcaff15715ecc00534') failed ===
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+1

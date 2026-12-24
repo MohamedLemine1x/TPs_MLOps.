@@ -1,0 +1,13 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python src/decoupage_groupe.py
+decoupage aleatoire   : 4437 / 1480 lignes
+decoupage par molecule: 4577 / 1340 lignes, 284 molecules au test, aucune partagee avec l'entrainement
+
+algorithme     F1 aleatoire F1 par molecule     ecart
+logistique           0.7246         0.7359   +0.0114
+knn                  0.7391         0.7125   -0.0265
+arbre                0.7735         0.7077   -0.0658
+boosting             0.7986         0.6970   -0.1017
+svm                  0.7217         0.6797   -0.0420
+bayes                0.6698         0.6255   -0.0444
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

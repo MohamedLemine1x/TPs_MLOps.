@@ -1,0 +1,240 @@
+================================================================================
+  TP 9 - Conteneuriser un modele avec Docker et le deployer sur Kubernetes
+  Deploiement d'Applications Intelligentes - 5IIR
+================================================================================
+
+Objectif : conteneuriser le service de detection de fraude (API FastAPI) avec
+Docker, puis le deployer sur un cluster Kubernetes local avec kind.
+Fil rouge : le dossier de Mme Benali doit donner une probabilite de 0.8899.
+
+
+================================================================================
+  PARTIE A - Docker
+================================================================================
+
+Etape 1 - Premiers conteneurs
+-------------------------------
+  Commandes executees :
+    docker --version            -> Docker version 29.x.x
+    docker run --rm python:3.12-slim python --version -> Python 3.12.x
+    docker run --rm python:3.12-slim python -c "print('Bonjour depuis un conteneur')"
+    docker run --name essai python:3.12-slim python --version  (sans --rm)
+    docker ps / docker ps -a   -> le conteneur reste apres arret
+    docker rm essai / docker images
+
+  Observation : un conteneur est un environnement isole. Sans --rm, il persiste
+  apres arret (etat Exited).
+
+Etape 2 - Organisation du projet
+----------------------------------
+  - Dossier fraude-api/ cree dans le projet tp-mlops
+  - Copie du modele : cp models/model.pkl fraude-api/models/
+  - Version de scikit-learn verifiee : 1.9.1
+
+Etape 3 - Ecriture du service de prediction
+---------------------------------------------
+  Fichier api/main.py :
+    - FastAPI avec deux endpoints :
+      GET  /health  -> {"statut": "ok", "version": "1.0", "hote": <hostname>}
+      POST /predict -> {"fraude": bool, "probabilite": float, "version", "hote"}
+    - Le modele est charge une seule fois au demarrage (joblib.load)
+    - Le champ "hote" renvoie le hostname du conteneur (utile pour Kubernetes)
+    - Schema Pydantic : Transaction(montant, anciennete, freq_24h, nuit)
+
+  Fichier api/client.py :
+    - Script de test pour la partie B (Kubernetes)
+    - Interroge le Service pendant N secondes et resume les reponses par pod
+
+Etape 4 - Dependances (requirements.txt)
+------------------------------------------
+    fastapi==0.162.0
+    uvicorn==0.54.0
+    scikit-learn==1.9.1    (meme version que l'entrainement)
+    pandas==3.1.0
+    joblib==1.6.0
+
+Etape 5 - Dockerfile et .dockerignore
+---------------------------------------
+  Dockerfile :
+    FROM python:3.12-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY api/ ./api/
+    COPY models/ ./models/
+    EXPOSE 8000
+    CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  Bonnes pratiques appliquees :
+    - Image slim (legere)
+    - requirements.txt copie en premier (cache des layers Docker)
+    - Code et modele copies apres (changent plus souvent)
+    - --no-cache-dir pour reduire la taille de l'image
+
+  .dockerignore : .venv, data, __pycache__, .git
+
+Etape 6 - Construction de l'image
+------------------------------------
+    docker build -t fraude-api:1.0 .
+
+  Resultat :
+    - 6 etapes (layers), construction en ~46 s
+    - Taille image : ~918 MB (DISK USAGE), 229 MB (CONTENT SIZE)
+
+Etape 7 - Lancer et tester le conteneur
+-----------------------------------------
+    docker run -d --name fraude -p 8000:8000 fraude-api:1.0
+
+  Tests :
+    curl localhost:8000/health
+    -> {"statut":"ok","version":"1.0","hote":"3b7ebc7bd2d7"}
+
+    curl -X POST localhost:8000/predict \
+      -H "Content-Type: application/json" \
+      -d '{"montant": 1800, "anciennete": 30, "freq_24h": 4, "nuit": 1}'
+    -> {"fraude":true,"probabilite":0.8899,"version":"1.0","hote":"3b7ebc7bd2d7"}
+
+  Point de controle : probabilite = 0.8899 pour Mme Benali. CONFORME.
+
+    curl avec champs manquants (sans "nuit") -> code HTTP 422 (validation Pydantic)
+
+  Documentation Swagger accessible sur http://localhost:8000/docs
+
+Etape 8 - Observer puis arreter et nettoyer
+----------------------------------------------
+    docker logs fraude        -> logs du serveur uvicorn
+    docker exec fraude python -c "import sklearn; print(sklearn.__version__)"
+    docker exec fraude ls /app /app/models  -> contenu du conteneur
+    docker stats --no-stream fraude         -> memoire et CPU
+    docker stop fraude        -> arrete (toujours visible dans ps -a)
+    docker rm fraude          -> supprime definitivement
+
+
+================================================================================
+  PARTIE B - Kubernetes (avec kind)
+================================================================================
+
+Etape 9 - Installation de kubectl et kind
+-------------------------------------------
+  macOS :
+    brew install kubectl kind
+    kubectl version --client  -> v1.3x.x
+    kind version              -> v0.33.0
+
+Etape 10 - Creer un cluster local
+------------------------------------
+    kind create cluster --name tp9
+    kubectl cluster-info
+    kind load docker-image fraude-api:1.0 --name tp9
+
+  L'image Docker est chargee dans le cluster kind (pas de registry externe).
+
+Etape 11 - Deployer avec un Deployment
+-----------------------------------------
+  Fichier k8s/deployment.yaml :
+    - apiVersion: apps/v1, kind: Deployment
+    - replicas: 2 (deux pods identiques)
+    - image: fraude-api:1.0, imagePullPolicy: IfNotPresent
+    - containerPort: 8000
+    - readinessProbe sur /health (le pod n'est pret que si l'API repond)
+    - resources : requests cpu 100m/mem 256Mi, limits cpu 500m/mem 512Mi
+    - preStop hook : sleep 5 (arret progressif)
+
+    kubectl apply -f k8s/deployment.yaml
+    kubectl get pods -> 2 pods Running
+
+Etape 12 - Exposer avec un Service
+-------------------------------------
+  Fichier k8s/service.yaml :
+    - apiVersion: v1, kind: Service
+    - selector: app: fraude-api
+    - port: 80 -> targetPort: 8000
+
+    kubectl apply -f k8s/service.yaml
+    kubectl get svc fraude-api
+
+Etape 13 - Tester depuis le cluster
+--------------------------------------
+    kubectl run test --rm -it --image=python:3.12-slim -- bash
+    # depuis le pod de test :
+    pip install requests
+    python -c "
+    import requests, json
+    r = requests.post('http://fraude-api/predict',
+        json={'montant':1800,'anciennete':30,'freq_24h':4,'nuit':1})
+    print(r.json())
+    "
+    -> {"fraude":true,"probabilite":0.8899,...}
+
+  Le Service repartit les requetes entre les 2 pods (champ "hote" alterne).
+
+Etape 14 - Scalabilite et auto-reparation
+--------------------------------------------
+    kubectl scale deployment fraude-api --replicas=4
+    kubectl get pods -> 4 pods Running
+
+  Auto-reparation :
+    kubectl delete pod <nom-pod>
+    kubectl get pods -> Kubernetes recree automatiquement un nouveau pod
+
+  Repartition de charge :
+    - Le client.py montre que les requetes sont distribuees entre les pods
+    - Chaque pod repond avec son propre hostname
+
+Etape 15 - Mise a jour progressive (rolling update)
+------------------------------------------------------
+  Modification de VERSION dans main.py : "1.0" -> "2.0"
+    docker build -t fraude-api:2.0 .
+    kind load docker-image fraude-api:2.0 --name tp9
+    kubectl set image deployment/fraude-api api=fraude-api:2.0
+
+  Observation avec client.py pendant la mise a jour :
+    - Les requetes passent progressivement de v1.0 a v2.0
+    - Zero erreur pendant la transition (grace au preStop et readinessProbe)
+
+Etape 16 - Retour arriere (rollback)
+---------------------------------------
+    kubectl rollout undo deployment/fraude-api
+    kubectl get pods -> tous reviennent a fraude-api:1.0
+
+  Le retour arriere est instantane, sans perte de service.
+
+Nettoyage :
+    kubectl delete -f k8s/
+    kind delete cluster --name tp9
+
+
+================================================================================
+  RESUME DES COMMANDES CLES
+================================================================================
+
+  Docker :
+    docker build -t fraude-api:1.0 .
+    docker run -d --name fraude -p 8000:8000 fraude-api:1.0
+    docker stop/rm fraude
+
+  Kubernetes :
+    kind create cluster --name tp9
+    kind load docker-image fraude-api:1.0 --name tp9
+    kubectl apply -f k8s/
+    kubectl get pods / kubectl get svc
+    kubectl scale deployment fraude-api --replicas=4
+    kubectl set image deployment/fraude-api api=fraude-api:2.0
+    kubectl rollout undo deployment/fraude-api
+
+
+================================================================================
+  FICHIERS PRODUITS
+================================================================================
+
+  fraude-api/
+    api/main.py ......... service FastAPI (health + predict)
+    api/client.py ....... client de test Kubernetes
+    models/model.pkl .... modele de detection de fraude
+    requirements.txt .... dependances Python
+    Dockerfile .......... image Docker multi-layer
+    .dockerignore ....... fichiers exclus du build
+    k8s/deployment.yaml . Deployment Kubernetes (2 replicas)
+    k8s/service.yaml .... Service Kubernetes (port 80 -> 8000)
+
+================================================================================

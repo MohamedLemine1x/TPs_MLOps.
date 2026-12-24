@@ -1,0 +1,10 @@
+name: projet-medicaments
+
+entry_points:
+  main:
+    parameters:
+      # Bonus : choisir l'algorithme sans toucher ni au code ni a params.yaml,
+      # avec  mlflow run . -P algorithme=arbre
+      # Laisse vide, c'est la valeur de params.yaml qui s'applique.
+      algorithme: {type: string, default: ""}
+    command: "python pipeline.py --algorithme {algorithme}"

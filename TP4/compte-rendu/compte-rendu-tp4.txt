@@ -1,0 +1,256 @@
+TP 4 - Versionner donnees et experimentations avec DVC
+Compte rendu
+
+
+Environnement
+-------------
+
+  Le TP est realise sous macOS / zsh, dans le depot tp-mlops repris a la
+  fin des TP 1-2-3 (copie placee dans TP4/tp-mlops, historique Git conserve).
+
+  Versions : DVC 3.67.1, Python 3.11.17, scikit-learn 1.9.1, pandas 3.0.6.
+  Stockage distant : dossier local /tmp/dvcstore (remote "local", par defaut).
+
+  Deux transpositions par rapport a l'enonce :
+
+    - sed -i 's/.../' sous macOS exige un argument : sed -i '' 's/.../'.
+    - md5sum n'existe pas sous macOS : on utilise md5 -r, qui affiche la
+      meme empreinte MD5.
+
+  Une adaptation de fond : DVC etait deja initialise au TP 2 et
+  data/transactions.csv deja suivi (pointeur existant). Il restait a
+  declarer le stockage distant. Par ailleurs data/prepare etait suivi par
+  Git depuis le TP 2 ; comme dvc.yaml en fait une sortie de l'etape
+  "preparer", il a fallu le sortir de l'index Git (git rm -r --cached
+  data/prepare) avant le premier dvc repro : DVC refuse de gerer une sortie
+  deja versionnee par Git.
+
+
+Deroulement
+-----------
+
+  Etape 1 - mesurer le probleme (capture etape1-git-gros-fichier.txt)
+
+    data/gros.csv          2 000 000 lignes, 31 Mo
+    .git avant le test     300 Ko
+    .git apres le commit    13 Mo
+    .git apres git reset --hard HEAD~1 et suppression du fichier
+                            13 Mo   <- la taille NE redescend pas
+
+  Etape 2 - jeu de donnees v1 (capture etape2-dvc-add-v1.txt)
+
+    data/transactions.csv.dvc    97 octets   (md5 6203c87193e8cda3ca48b453c49dbca0)
+    data/transactions.csv        79 Ko       (hors de Git, dans data/.gitignore)
+    dvc push                     1 file pushed
+    tag Git : v1
+
+  Etape 3 - jeu de donnees v2 (capture etape3-donnees-v2.txt)
+
+    montant multiplie par 1,3 (nouvelle collecte simulee).
+    dvc status detecte "modified: data/transactions.csv".
+    Nouveau pointeur : md5 06a6b2728dcfb78f575b97597a72cc9a, 81 373 octets.
+    tag Git : v2. Les deux versions coexistent dans /tmp/dvcstore.
+
+  Etape 4 - retour arriere complet (capture etape4-retour-arriere.txt)
+
+    git checkout v1 && dvc checkout   ->  premiere ligne : 493.42
+    git checkout main && dvc checkout ->  premiere ligne : 641.45
+    641.45 = 493.42 x 1.3 : le couple code + donnees est coherent.
+
+    Difficulte rencontree, conservee dans la capture
+    etape4-erreur-outs-non-caches.txt : au premier essai, dvc checkout a
+    echoue avec "Can't remove the following unsaved files without
+    confirmation" sur models/model.pkl et data/prepare. Ces fichiers
+    dataient du TP 2 : ils etaient declares comme sorties dans dvc.yaml
+    mais absents du cache DVC, qui refuse donc de les ecraser. Un dvc repro
+    (etape 5) les a mis en cache et l'etape 4 s'est deroulee normalement.
+    Le tag v1 a aussi ete repose sur le commit de fin de TP 2, qui est
+    l'etat reel des donnees v1 (le commit initialement tague contenait deja
+    dvc.yaml sans dvc.lock, ce qui faisait avertir dvc checkout).
+
+  Etape 5 - pipeline dvc.yaml (capture etape5-dvc-repro-dag.txt)
+
+    Trois etapes : preparer -> entrainer -> evaluer.
+    deps, params et outs declares ; reports/metrics.json en metrique
+    cache: false (suivie par Git, pas par DVC).
+    Premier dvc repro : les trois etapes tournent, dvc.lock est genere.
+    preparation : 3750 lignes train / 1250 lignes test, f1 = 0.8636.
+    dvc dag affiche bien transactions.csv.dvc -> preparer -> entrainer ->
+    evaluer.
+
+  Etape 6 - cache et declenchement cible (capture etape6-cache-...txt)
+
+    dvc repro (rien n'a change) :
+      Stage 'preparer' didn't change, skipping
+      Stage 'entrainer' didn't change, skipping
+      Stage 'evaluer'  didn't change, skipping
+      Data and pipelines are up to date.
+
+    puis max_depth 12 -> 6 dans params.yaml :
+      Stage 'preparer' didn't change, skipping     <- non rejouee
+      Running stage 'entrainer'
+      Running stage 'evaluer'
+
+    dvc metrics show : f1 0.8306, precision 0.9035, recall 0.7687.
+
+  Etape 7 - experimentations (captures etape7a et etape7b)
+
+    Experiment          f1       precision   recall   n_estimators   max_depth
+    main (reference)    0.8306   0.9035      0.7687   300            6
+    webby-feel          0.8594   0.9016      0.8209   300            8
+    mazed-tuts          0.8626   0.8828      0.8433   300            16
+    moire-kill          0.8636   0.8769      0.8507   600            20
+
+    dvc metrics diff HEAD : f1 +0.033, recall +0.082, precision -0.0266.
+    git log est inchange pendant les trois essais : aucun commit cree,
+    l'historique reste propre.
+    Configuration retenue : n_estimators=600, max_depth=20 (f1 0.8636),
+    committee et taguee v3.
+
+  Etape 8 - travail en equipe (capture etape8-clone-collegue.txt)
+
+    git clone du depot dans /tmp/tp-mlops-collegue :
+      ls data/                  ->  transactions.csv.dvc seulement
+      dvc pull                  ->  5 files fetched and 4 files added
+      ls -l data/transactions.csv ->  81 373 octets
+      md5 -r                    ->  06a6b2728dcfb78f575b97597a72cc9a
+
+    Empreinte identique a celle du poste d'origine. Verification
+    supplementaire : dvc repro dans le clone repond "Data and pipelines are
+    up to date." - le collegue retrouve exactement nos donnees, notre
+    modele et nos metriques sans rien reexecuter.
+
+
+Reponses aux questions
+----------------------
+
+  1. Pourquoi la taille du depot .git ne redescend-elle pas apres
+     suppression du gros fichier ?
+
+     Parce que Git est un systeme a historique immuable : chaque commit
+     reference un objet blob qui contient le fichier entier, et cet objet
+     reste dans .git/objects meme apres git reset ou git rm. Le commit
+     supprime devient seulement inatteignable depuis une branche, mais il
+     reste accessible par le reflog pendant 90 jours, et surtout il a ete
+     ecrit une fois pour toutes dans la base d'objets. Nos mesures : 300 Ko
+     -> 13 Mo apres le commit, et toujours 13 Mo apres git reset --hard.
+     Seule une reecriture d'historique (git filter-repo, puis expiration du
+     reflog et git gc --prune=now) fait redescendre la taille, et elle
+     change tous les SHA : chaque collegue doit reclone. De plus Git
+     compresse mal le CSV et ne sait pas en faire de delta utile, donc
+     chaque nouvelle version d'un jeu de donnees coute sa taille complete.
+     C'est exactement le probleme que DVC resout.
+
+  2. Que contient le fichier .dvc, et ou se trouvent reellement les
+     donnees ?
+
+     Le .dvc est un pointeur YAML de 97 octets, versionne par Git :
+
+       outs:
+       - md5: 06a6b2728dcfb78f575b97597a72cc9a
+         size: 81373
+         hash: md5
+         path: transactions.csv
+
+     Il ne contient que l'empreinte MD5 du contenu, sa taille et son chemin.
+     Les donnees reelles se trouvent a deux endroits :
+       - dans le cache local .dvc/cache, range par empreinte, sous
+         files/md5/06/a6b2728dcfb78f575b97597a72cc9a ; le fichier du
+         repertoire de travail est un lien (reflink/hardlink) vers ce cache ;
+       - dans le stockage distant apres dvc push, ici /tmp/dvcstore, avec la
+         meme arborescence par empreinte (en production : S3, Azure Blob,
+         MinIO - seule la ligne dvc remote add change).
+     Git ne voit donc jamais le CSV : data/.gitignore contient
+     /transactions.csv, et c'est le pointeur qui circule dans l'historique.
+
+  3. Un collegue lance git checkout v1 mais oublie dvc checkout. Que
+     risque-t-il concretement ?
+
+     Il obtient un etat incoherent, et surtout silencieux : Git a restaure
+     le code et le pointeur .dvc de la version 1, mais le fichier
+     data/transactions.csv sur son disque est reste celui de la version
+     courante (v2, montants majores de 30 %). Il entraine donc le code v1
+     sur les donnees v2. Rien ne plante : il obtient des metriques
+     differentes de celles annoncees et croit a un probleme de code ou de
+     seed. C'est le type de bug le plus couteux a diagnostiquer.
+     Deux garde-fous : dvc status signale "modified: data/transactions.csv"
+     (le contenu ne correspond pas au pointeur), et dvc repro refuse de
+     considerer le pipeline a jour. On peut aussi installer les hooks
+     (dvc install) qui lancent dvc checkout automatiquement apres chaque
+     git checkout. Regle a retenir : les deux commandes vont toujours par
+     paire.
+
+  4. Vous modifiez uniquement max_depth. Pourquoi l'etape de preparation
+     n'est-elle pas rejouee ?
+
+     Parce que DVC ne compare pas des dates mais des empreintes, etape par
+     etape, et qu'il connait les dependances declarees dans dvc.yaml.
+     L'etape preparer depend de src/preparer.py, de data/transactions.csv
+     et du seul parametre preparation.test_size. max_depth appartient au
+     groupe entrainement : aucune des dependances de preparer n'a change,
+     son empreinte enregistree dans dvc.lock est identique, DVC la saute
+     ("didn't change, skipping") et reutilise data/prepare depuis le cache.
+     En revanche entrainer declare params entrainement.max_depth : sa
+     signature change, l'etape est rejouee ; sa sortie models/model.pkl
+     change a son tour, donc evaluer, qui en depend, est rejouee aussi.
+     La propagation s'arrete la : seul le sous-graphe en aval du
+     changement est recalcule. Sur un vrai projet ou la preparation dure
+     des heures, c'est ce qui rend l'iteration possible.
+
+  5. DVC et MLflow se recouvrent-ils ? Precisez ce que chacun apporte et
+     pourquoi on utilise les deux.
+
+     Ils se recouvrent sur une seule zone - le suivi des metriques et des
+     parametres - mais repondent a deux questions differentes.
+
+     DVC repond a "quel etat exact a produit ce resultat, et comment le
+     reproduire ?". Il versionne les donnees et les artefacts lourds a cote
+     de Git (un pointeur dans Git, le contenu dans un stockage distant),
+     decrit le pipeline en graphe de dependances, et ne rejoue que les
+     etapes impactees grace au cache. Son unite de travail est le commit
+     Git : on peut revenir a l'etat complet code + donnees + modele d'il y
+     a trois semaines, et un collegue qui clone obtient octet pour octet
+     les memes donnees (verifie a l'etape 8 : md5 identique).
+
+     MLflow repond a "qu'ai-je essaye, qu'est-ce qui marche le mieux, et
+     comment je le sers ?". C'est un serveur de suivi avec interface web :
+     historique des runs, comparaison visuelle, registre de modeles avec
+     stades (Staging, Production), signature d'entree, packaging et
+     service du modele via mlflow models serve (TP 1 a 3). Il ne versionne
+     ni les donnees ni le code.
+
+     On utilise les deux parce qu'ils sont complementaires : DVC garantit
+     la reproductibilite en amont (les memes donnees produisent le meme
+     modele), MLflow gere la vie du modele en aval (comparer, promouvoir,
+     servir). En pratique on les relie : un run MLflow est tague avec le
+     commit Git et la version du jeu de donnees (fait au TP 3 : tags
+     commit et jeu_de_donnees), ce qui permet, en partant d'un modele en
+     production dans MLflow, de retrouver puis de rejouer exactement les
+     donnees qui l'ont produit via git checkout + dvc checkout.
+     A noter que dvc exp couvre le besoin de comparaison rapide sans
+     polluer l'historique Git, la ou MLflow apporte l'interface, la
+     collaboration et le registre.
+
+
+Livrables
+---------
+
+  tp-mlops/dvc.yaml            pipeline en trois etapes
+  tp-mlops/dvc.lock            empreintes des etapes (genere par dvc repro)
+  tp-mlops/params.yaml         hyperparametres
+  tp-mlops/data/transactions.csv.dvc   pointeur du jeu de donnees
+  tp-mlops/.dvc/config         stockage distant local (/tmp/dvcstore)
+
+  captures/etape1-git-gros-fichier.txt       probleme mesure dans Git
+  captures/etape0-installation-remote.txt    stockage distant
+  captures/etape2-dvc-add-v1.txt             donnees v1 + push
+  captures/etape3-donnees-v2.txt             donnees v2 + push
+  captures/etape4-retour-arriere.txt         retour arriere demontre
+  captures/etape4-erreur-outs-non-caches.txt difficulte rencontree
+  captures/etape5-dvc-repro-dag.txt          dvc repro + dvc dag
+  captures/etape6-cache-declenchement-cible.txt  deux repro consecutifs
+  captures/etape7a-exp-run.txt               trois experimentations
+  captures/etape7b-exp-show.txt              tableau comparatif
+  captures/etape8-clone-collegue.txt         clone + dvc pull + md5
+
+  Tags Git : v1 (donnees v1), v2 (donnees v2), v3 (pipeline DVC complet).

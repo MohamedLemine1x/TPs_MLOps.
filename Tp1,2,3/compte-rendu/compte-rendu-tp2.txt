@@ -1,0 +1,163 @@
+TP 2 - Mettre en oeuvre un pipeline MLOps simple
+Compte rendu
+
+
+Schema du pipeline
+------------------
+
+  params.yaml
+      |
+      v
+  [1] preparer.py          data/transactions.csv
+      |                        -> data/prepare/train.csv
+      |                        -> data/prepare/test.csv
+      v
+  [2] entrainer.py         train.csv -> models/model.pkl
+      |
+      v
+  [3] evaluer.py           test.csv + model.pkl
+      |                        -> reports/metrics.json
+      |                        -> reports/confusion.png
+      v
+  [4] regle de validation   f1 >= seuil_f1 (0.82) ?
+      |                |
+     oui              non
+      |                |
+      v                v
+  enregistrement    tag statut=refuse
+  fraude-tp2        + arret en erreur (code 1)
+
+Les trois etapes tournent comme executions enfants d'une execution parente MLflow
+nommee "pipeline", qui porte les parametres, les metriques et l'image de la matrice
+de confusion.
+
+
+Executions realisees
+--------------------
+
+  1. python pipeline.py                 F1 = 0.8636   accepte -> fraude-tp2 v1
+  2. max_depth: 2 (garde-fou)           F1 = 0.2013   REFUSE, tag statut=refuse
+  3. mlflow run . --env-manager local   F1 = 0.8636   accepte -> fraude-tp2 v2
+
+La deuxieme execution apparait bien en FAILED dans MLflow, avec le tag
+statut=refuse, et aucune version n'a ete creee dans le registre. Le garde-fou
+fonctionne donc dans les deux sens.
+
+
+Reponses aux questions
+----------------------
+
+1. Pourquoi l'entrainement ne doit jamais refaire le decoupage
+
+Parce que si chaque etape refait son propre train_test_split, rien ne garantit
+qu'elles tombent sur les memes lignes. Il suffit que la graine change, ou que
+test_size soit different, ou meme que l'ordre du fichier bouge, et le modele se
+retrouve evalue sur des lignes qu'il a deja vues a l'entrainement. Le F1 remonte
+artificiellement et on ne s'en rend pas compte : c'est une fuite de donnees
+silencieuse.
+
+En isolant le decoupage dans preparer.py, qui ecrit train.csv et test.csv une bonne
+fois pour toutes, les deux etapes suivantes ne font que lire des fichiers. Le jeu de
+test est fige. En plus, les comparaisons entre executions deviennent honnetes,
+puisque tous les modeles sont notes sur exactement les memes 1250 lignes.
+
+
+2. L'interet du parent / enfants
+
+Avec une seule execution, on obtient un bloc opaque : si ca casse, on sait que "le
+pipeline a echoue" mais pas ou. Avec la structure parent / enfants, chaque etape a
+son execution, sa duree et son statut, donc on voit immediatement laquelle a
+plante.
+
+L'execution parente garde par-dessus la vision d'ensemble : les parametres du
+params.yaml, les metriques finales et les artefacts. C'est elle qu'on compare d'une
+tentative a l'autre, sans etre noye par les etapes intermediaires.
+
+Et quand le pipeline grossit (validation, feature engineering, plusieurs modeles),
+la hierarchie reste lisible la ou une liste plate de runs ne le serait plus.
+
+
+3. Comment choisir le seuil de validation dans un vrai projet
+
+0.82 est une valeur arbitraire, posee pour l'exercice. En vrai, on ne la choisit pas
+au hasard, on la derive de trois choses.
+
+D'abord la baseline : le seuil doit au minimum battre ce qui tourne deja en
+production, ou a defaut un modele trivial. Mettre un seuil sous la performance
+actuelle n'a aucun sens, on degraderait le service.
+
+Ensuite le besoin metier. Ici une fraude manquee et une fausse alerte n'ont pas du
+tout le meme cout (1000 MAD contre 50 MAD d'apres le defi 2). Le F1 traite
+precision et rappel a egalite, ce qui ne correspond pas a cette realite. Un seuil
+exprime en cout total, ou un F-beta qui privilegie le rappel, serait plus honnete.
+
+Enfin la stabilite. Il faut laisser une marge : si le modele de reference fait 0.86
+mais que la variance d'un entrainement a l'autre est de 0.01, fixer le seuil a 0.86
+fera echouer le pipeline une fois sur deux sans raison. On le place plutot un peu en
+dessous, et on surveille la tendance.
+
+Le seuil doit aussi etre revu periodiquement, parce que les donnees derivent.
+
+
+4. Deux params.yaml differents sans versionnement
+
+On obtient deux resultats differents sans pouvoir expliquer pourquoi. L'un annonce
+0.8636, l'autre 0.84, et comme le fichier de parametres n'est pas suivi, il n'existe
+nulle part de trace de ce qui a change.
+
+Le pire, c'est que le probleme se deplace dans le temps : meme une seule personne
+qui modifie son params.yaml localement ne saura plus, deux semaines apres, avec
+quels reglages elle avait obtenu son meilleur score. L'experience n'est plus
+reproductible, meme pour son auteur.
+
+En pratique, params.yaml doit etre commite dans Git au meme titre que le code - et
+c'est exactement pour ca qu'il existe. Mettre les reglages dans un fichier dedie
+plutot qu'en dur dans le code n'a d'interet que si ce fichier est versionne. MLflow
+rattrape partiellement le coup en journalisant les parametres a chaque run, mais il
+ne dira pas quel commit correspond a quels reglages si le fichier n'est pas suivi.
+
+
+5. L'etape la plus couteuse sur un vrai jeu de donnees
+
+C'est l'entrainement, sans hesiter. La preparation est essentiellement de la
+lecture / ecriture et l'evaluation ne fait qu'un passage de prediction, alors que
+l'entrainement d'une foret aleatoire construit des centaines d'arbres sur
+l'integralite des donnees. Ici tout se fait en quelques secondes, mais sur des
+millions de lignes on passe aux heures, et sur un reseau de neurones aux jours de
+GPU.
+
+Les implications sont concretes. Il faut d'abord un cache : inutile de reentrainer
+si ni les donnees ni les parametres n'ont change, et c'est precisement le role d'un
+outil comme DVC, qui ne rejoue que les etapes dont les entrees ont bouge. Il faut
+ensuite savoir echouer tot - une etape de validation des donnees en amont coute
+quelques secondes et evite de perdre trois heures d'entrainement sur un fichier
+corrompu. Enfin, ca change la facon dont on explore : on ne lance pas cent
+combinaisons a l'aveugle quand chacune coute une heure, on travaille d'abord sur un
+echantillon.
+
+
+6. Le F1 qui passe de 0.8636 a 0.7849 avec stratify
+
+Non, le modele n'est pas devenu moins bon. Le code d'entrainement est strictement
+identique, seul le decoupage a change. Ce qui a change, c'est le jeu de test sur
+lequel on le note.
+
+Avec stratify=df['fraude'], le train_test_split force le jeu de test a respecter la
+proportion de fraudes du jeu complet (environ 11.4 %). Sans stratification, le
+tirage est purement aleatoire et peut tomber sur un echantillon de test un peu plus
+facile. Les deux F1 ne sont donc pas comparables : ce sont deux mesures prises sur
+deux echantillons differents.
+
+Ce qu'on mesure reellement, ce n'est pas "la qualite du modele" dans l'absolu, mais
+la performance d'un modele sur un echantillon de test particulier. Cette mesure
+porte sa propre incertitude, liee a la taille de l'echantillon et au hasard du
+tirage. Un ecart de 0.08 entre deux decoupages sur 1250 lignes de test, dont a peine
+140 fraudes, montre que cette incertitude n'est pas negligeable.
+
+La lecon pratique : un chiffre unique au quatrieme decimale donne une fausse
+impression de precision. Pour comparer serieusement deux modeles il faudrait une
+validation croisee, qui moyenne sur plusieurs decoupages. Et la version stratifiee
+est en principe la plus fiable des deux, puisqu'elle garantit une proportion de
+fraudes representative - le 0.7849 est probablement plus proche de la verite que le
+0.8636. Si on l'a retiree ici, c'est uniquement pour garder un decoupage identique a
+celui des TP 1 et 3, donc des resultats comparables d'un TP a l'autre.

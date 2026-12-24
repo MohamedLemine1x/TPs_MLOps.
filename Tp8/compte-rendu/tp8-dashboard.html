@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TP 8 · Parcours XAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout : deux volets — graphe du pipeline à gauche (canevas 1000x700 défilable),
+   consignes de l'étape à droite (volet collant). Une colonne sous 980px. */
+:root{
+  --bg:#FBFAF8; --surface:#FFFFFF; --sunk:#F4F1ED; --fg:#1A181C; --muted:#6C6872; --faint:#938E99;
+  --border:#E6E1DC; --line:#C9C2BB;
+  --accent:#B3123A; --cool:#1A5FB4; --ok:#1D6F42; --warn:#8A5A00;
+  --ok-bg:#E8F3EC; --warn-bg:#FAF1DF; --accent-bg:#FBECF0; --cool-bg:#E9F0FB;
+  --phaseA:#B3123A; --phaseB:#1A5FB4; --phaseS:#1D6F42; --io:#6C6872;
+  --font-body:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121116; --surface:#191820; --sunk:#1B1A22; --fg:#E9E6E2; --muted:#A09AA6; --faint:#7C7684;
+    --border:#2C2932; --line:#413D49;
+    --accent:#F2567D; --cool:#6FA8F5; --ok:#6DBE8E; --warn:#D8A64A;
+    --ok-bg:#16241C; --warn-bg:#241D10; --accent-bg:#2A1820; --cool-bg:#141D2B;
+    --phaseA:#F2567D; --phaseB:#6FA8F5; --phaseS:#6DBE8E; --io:#A09AA6;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121116; --surface:#191820; --sunk:#1B1A22; --fg:#E9E6E2; --muted:#A09AA6; --faint:#7C7684;
+  --border:#2C2932; --line:#413D49;
+  --accent:#F2567D; --cool:#6FA8F5; --ok:#6DBE8E; --warn:#D8A64A;
+  --ok-bg:#16241C; --warn-bg:#241D10; --accent-bg:#2A1820; --cool-bg:#141D2B;
+  --phaseA:#F2567D; --phaseB:#6FA8F5; --phaseS:#6DBE8E; --io:#A09AA6;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--font-body);
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased}
+button{font:inherit; color:inherit; cursor:pointer}
+
+/* barre du haut */
+.topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:10;
+  background:var(--surface); border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding-block:11px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px);
+  z-index:11; background:var(--surface)}
+.brand{font-weight:600; letter-spacing:-.01em; white-space:nowrap}
+.brand span{color:var(--faint); font-weight:400}
+.seg{display:flex; border:1px solid var(--border); border-radius:5px; overflow:hidden}
+.seg button{background:var(--surface); border:0; padding:5px 13px; font-size:.82rem; color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent); color:#fff}
+.seg button+button{border-left:1px solid var(--border)}
+.prog{margin-left:auto; display:flex; align-items:center; gap:10px; font-size:.8rem; color:var(--muted)}
+.bar{width:110px; height:6px; border-radius:99px; background:var(--sunk); overflow:hidden}
+.bar i{display:block; height:100%; background:var(--ok); width:0; transition:width .25s}
+.ghost{background:none; border:1px solid var(--border); border-radius:5px; padding:5px 11px;
+  font-size:.78rem; color:var(--muted)}
+.ghost:hover{border-color:var(--accent); color:var(--accent)}
+
+/* grille principale */
+.main{display:grid; grid-template-columns:minmax(0,1fr) 430px; gap:0; align-items:start}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+
+/* volet graphe */
+.graphpane{padding-block:18px 28px;
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:16px; min-width:0}
+.panetitle{font-family:var(--font-mono); font-size:.7rem; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--faint); margin:0 0 4px}
+.legend{display:flex; gap:16px; flex-wrap:wrap; font-size:.76rem; color:var(--muted); margin-bottom:12px}
+.legend i{display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px}
+.scroller{overflow-x:auto; overflow-y:hidden; border:1px solid var(--border); border-radius:6px;
+  background:var(--surface)}
+.canvas{position:relative; width:1000px; height:700px}
+.canvas svg{position:absolute; inset:0; width:1000px; height:700px; pointer-events:none}
+.edge{fill:none; stroke:var(--line); stroke-width:1.4}
+.edge.hot{stroke:var(--accent); stroke-width:2.2}
+.node{position:absolute; width:150px; min-height:54px; background:var(--surface);
+  border:1.5px solid var(--border); border-radius:7px; padding:7px 9px 8px; text-align:left;
+  display:flex; flex-direction:column; gap:2px; transition:border-color .15s, box-shadow .15s, opacity .2s}
+.node:hover{border-color:var(--c)}
+.node[aria-current="true"]{border-color:var(--c); box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
+.node .num{font-family:var(--font-mono); font-size:.64rem; letter-spacing:.06em; color:var(--c);
+  font-weight:600; display:flex; align-items:center; gap:5px}
+.node .lbl{font-size:.79rem; line-height:1.25; font-weight:500}
+.node .dot{width:7px; height:7px; border-radius:99px; background:var(--border); margin-left:auto; flex:none}
+.node.done .dot{background:var(--ok)}
+.node.io{border-style:dashed; min-height:44px; background:var(--sunk)}
+.node.dim{opacity:.32}
+.node:focus-visible{outline:2px solid var(--cool); outline-offset:2px}
+
+/* volet consignes */
+.side{border-left:1px solid var(--border); background:var(--surface); min-width:0;
+  position:sticky; top:calc(52px + env(safe-area-inset-top,0px)); max-height:calc(100vh - 52px);
+  overflow-y:auto;
+  padding-block:20px 28px;
+  padding-left:20px; padding-right:max(20px,env(safe-area-inset-right,0px))}
+@media (max-width:980px){.side{position:static; max-height:none; border-left:0;
+  border-top:1px solid var(--border); padding-left:max(16px,env(safe-area-inset-left,0px))}}
+.side > * + *{margin-top:16px}
+.sidehead{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+.chip{font-family:var(--font-mono); font-size:.68rem; padding:2px 8px; border-radius:4px;
+  border:1px solid var(--c); color:var(--c); flex:none}
+h2{margin:0; font-size:1.18rem; line-height:1.3; font-weight:600; letter-spacing:-.01em;
+  text-wrap:balance}
+.sub{font-size:.76rem; color:var(--faint); font-family:var(--font-mono)}
+.badge{font-size:.68rem; font-weight:600; padding:2px 9px; border-radius:99px; white-space:nowrap}
+.badge.ok{background:var(--ok-bg); color:var(--ok)}
+.badge.warn{background:var(--warn-bg); color:var(--warn)}
+.badge.cool{background:var(--cool-bg); color:var(--cool)}
+.clair{background:var(--accent-bg); border-left:3px solid var(--accent); border-radius:0 5px 5px 0;
+  padding:11px 14px; font-size:.9rem}
+.clair b{color:var(--accent)}
+.duo{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+@media (max-width:460px){.duo{grid-template-columns:1fr}}
+.duo > div{min-width:0}
+h3{margin:0 0 5px; font-family:var(--font-mono); font-size:.68rem; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--faint); font-weight:600}
+.duo p{margin:0; font-size:.85rem; color:var(--muted)}
+.cmdbox{position:relative}
+.cmdbox .copy{position:absolute; top:7px; right:7px; background:var(--surface);
+  border:1px solid var(--border); border-radius:4px; padding:3px 9px; font-size:.7rem; color:var(--muted)}
+.cmdbox .copy:hover{color:var(--accent); border-color:var(--accent)}
+pre{margin:0; background:var(--sunk); border:1px solid var(--border); border-radius:5px;
+  padding:12px 14px; padding-right:72px; overflow-x:auto; font-family:var(--font-mono);
+  font-size:.75rem; line-height:1.6; color:var(--fg)}
+pre.res{padding-right:14px; border-left:3px solid var(--ok)}
+pre.res.diff{border-left-color:var(--warn)}
+code{font-family:var(--font-mono); font-size:.86em; background:var(--sunk); padding:1px 5px;
+  border-radius:3px}
+ul{margin:0; padding-left:1.1em; font-size:.86rem; color:var(--muted)}
+li{margin-bottom:5px}
+li::marker{color:var(--faint)}
+li b{color:var(--fg); font-weight:600}
+.tablewrap{overflow-x:auto; border:1px solid var(--border); border-radius:5px}
+table{border-collapse:collapse; width:100%; font-size:.78rem; min-width:330px}
+th,td{text-align:left; padding:7px 11px; border-bottom:1px solid var(--border)}
+thead th{font-size:.66rem; letter-spacing:.07em; text-transform:uppercase; color:var(--muted);
+  background:var(--sunk); white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.n{text-align:right; font-family:var(--font-mono); font-variant-numeric:tabular-nums; white-space:nowrap}
+.sidefoot{display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  border-top:1px solid var(--border); padding-top:15px}
+.chk{display:flex; align-items:center; gap:8px; font-size:.85rem; cursor:pointer}
+.chk input{width:16px; height:16px; accent-color:var(--ok); cursor:pointer}
+.next{margin-left:auto; background:var(--accent); color:#fff; border:0; border-radius:5px;
+  padding:7px 16px; font-size:.84rem; font-weight:500}
+.next:disabled{background:var(--border); color:var(--faint); cursor:default}
+.toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(22px + env(safe-area-inset-bottom,0px));
+  background:var(--fg); color:var(--bg); padding:8px 18px; border-radius:99px; font-size:.82rem;
+  opacity:0; transition:opacity .2s; pointer-events:none; z-index:20}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">TP 8 <span>· Parcours XAI</span></div>
+  <div class="seg" role="group" aria-label="Mode d'affichage">
+    <button id="mStep" aria-pressed="true">Pas à pas</button>
+    <button id="mAll" aria-pressed="false">Tout afficher</button>
+  </div>
+  <button class="ghost" id="reset">Réinitialiser</button>
+  <div class="prog">
+    <span id="progTxt">0 / 15</span>
+    <span class="bar"><i id="progBar"></i></span>
+  </div>
+</div>
+
+<div class="main">
+  <div class="graphpane">
+    <p class="panetitle">Pipeline du TP — cliquez une étape</p>
+    <div class="legend">
+      <span><i style="background:var(--io)"></i>Entrées</span>
+      <span><i style="background:var(--phaseA)"></i>Partie A · Python</span>
+      <span><i style="background:var(--phaseB)"></i>Partie B · Outils</span>
+      <span><i style="background:var(--phaseS)"></i>Synthèse</span>
+    </div>
+    <div class="scroller">
+      <div class="canvas" id="canvas">
+        <svg id="edges" viewBox="0 0 1000 700" aria-hidden="true"></svg>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side" id="side" aria-live="polite"></aside>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const NODES = [
+  {id:'data', x:16,  y:250, ph:'io', lbl:'data/transactions.csv', num:'ENTRÉE'},
+  {id:'model',x:16,  y:340, ph:'io', lbl:'models/model.pkl', num:'ENTRÉE'},
+  {id:'commun',x:200,y:295, ph:'io', lbl:'src/xai_commun.py', num:'MODULE'},
+  {id:'s1', x:392, y:20,  ph:'A', n:1,  lbl:'Importance globale'},
+  {id:'s2', x:392, y:100, ph:'A', n:2,  lbl:'PDP et ICE'},
+  {id:'s3', x:392, y:180, ph:'A', n:3,  lbl:'SHAP local'},
+  {id:'s4', x:392, y:260, ph:'A', n:4,  lbl:'SHAP global'},
+  {id:'s5', x:392, y:340, ph:'A', n:5,  lbl:'LIME et stabilité'},
+  {id:'s6', x:392, y:420, ph:'A', n:6,  lbl:'Contrefactuels'},
+  {id:'s7', x:392, y:500, ph:'A', n:7,  lbl:'Fuite de données'},
+  {id:'s8', x:392, y:580, ph:'A', n:8,  lbl:'Modèles lisibles'},
+  {id:'s9', x:600, y:40,  ph:'A', n:9,  lbl:'EBM et monotonie'},
+  {id:'s10',x:600, y:130, ph:'A', n:10, lbl:'Équité · Fairlearn'},
+  {id:'s11',x:600, y:220, ph:'A', n:11, lbl:'MLflow et fiche modèle'},
+  {id:'s12',x:600, y:340, ph:'B', n:12, lbl:'Orange'},
+  {id:'s13',x:600, y:430, ph:'B', n:13, lbl:'H2O'},
+  {id:'s14',x:600, y:540, ph:'B', n:14, lbl:'Garde-fou Prefect'},
+  {id:'s15',x:812, y:290, ph:'S', n:15, lbl:'Synthèse · 5 outils'}
+];
+const EDGES = [
+  ['data','commun'],['model','commun'],
+  ['commun','s1'],['commun','s2'],['commun','s3'],['commun','s4'],
+  ['commun','s5'],['commun','s6'],['commun','s8'],['commun','s9'],['commun','s10'],
+  ['data','s7'],['data','s12'],['data','s13'],
+  ['s7','s14'],['model','s14'],
+  ['s2','s11'],['s3','s11'],['s4','s11'],['s9','s11'],['s10','s11'],
+  ['s3','s15'],['s5','s15'],['s9','s15'],['s12','s15'],['s13','s15']
+];
+
+const IO = {
+  data:{t:'data/transactions.csv', clair:"Le jeu de données <b>v1</b>, celui du TP 3 : 5 000 transactions, 11,4 % de fraudes, montant moyen 880 MAD. C'est le fichier sur lequel <code>model.pkl</code> a été entraîné.",
+    piege:["Ne pas prendre la copie des TP 4 à 7 : le montant y est multiplié par 1,69 (version DVC v2). Tous les contrôles « de forme » passeraient quand même — F1, MDI, PDP — mais P(fraude) de M<sup>me</sup> Benali tomberait à 0,790 au lieu de 0,8899, parce que 1 800 MAD n'y est plus un gros paiement."]},
+  model:{t:'models/model.pkl', clair:"La forêt du TP 2/3 : <b>300 arbres</b>, profondeur 12, F1 = 0,8636 sur le test. C'est le modèle qu'on explique pendant tout le TP.",
+    piege:["Si le fichier manque, <code>dvc repro</code> le recrée.","Un avertissement <i>InconsistentVersionWarning</i> au chargement est sans effet ici : les prédictions sont identiques."]},
+  commun:{t:'src/xai_commun.py', clair:"Un petit module importé par tous les scripts : il charge le modèle, les données, applique <b>le même découpage</b> (<code>random_state=42</code>) et définit <code>CAS</code>, le dossier de M<sup>me</sup> Benali.",
+    cmd:"import joblib, pandas as pd\nfrom sklearn.model_selection import train_test_split\nm = joblib.load('models/model.pkl')\ndf = pd.read_csv('data/transactions.csv')\nX, y = df.drop(columns='fraude'), df['fraude']\nXtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.25, random_state=42)\nCAS = pd.DataFrame([{'montant': 1800.0, 'anciennete': 30,\n                     'freq_24h': 4, 'nuit': 1}])",
+    piege:["Lancer les scripts <b>depuis <code>tp-mlops</code></b> avec <code>PYTHONPATH=src</code> : les chemins <code>models/</code> et <code>data/</code> sont relatifs à ce dossier."]}
+};
+
+const S = {
+ 1:{t:'Importance globale', d:'15 min', st:'ok',
+  clair:"On compare deux façons de dire « quelle variable compte » : l'importance <b>MDI</b> que la forêt donne gratuitement, et l'importance <b>par permutation</b>, qui casse une colonne et mesure ce que le F1 y perd.",
+  obj:"Montrer que les deux ne classent pas pareil, et comprendre pourquoi.",
+  pre:"xai_commun.py en place.",
+  cmd:"PYTHONPATH=src python src/xai_importance.py",
+  res:"P(fraude) Mme Benali : 0.8899\n            MDI (foret)  permutation  ecart-type\nmontant           0.480        0.591       0.033\nanciennete        0.236        0.264       0.030\nfreq_24h          0.191        0.264       0.022\nnuit              0.093        0.193       0.016",
+  lect:"<b>nuit</b> est binaire : elle offre peu d'occasions de couper un nœud — ce que compte la MDI (0,093) — mais quand elle bascule, la prédiction bascule — ce que mesure la permutation (0,193). La MDI est biaisée vers les variables à nombreuses valeurs. C'est la permutation qu'il faut lire.",
+  piege:["Ne jamais présenter la MDI comme « l'importance » du modèle à un métier.","<code>n_repeats=10</code> : regarder l'écart-type avant de conclure qu'une variable devance une autre — ici freq_24h et anciennete sont à égalité (0,264)."]},
+
+ 2:{t:'PDP et ICE', d:'10 min', st:'ok',
+  clair:"Le <b>PDP</b> donne l'effet moyen d'une variable sur la prédiction. Les courbes <b>ICE</b> montrent, client par client, ce que cette moyenne cache.",
+  obj:"Voir la forme de l'effet du montant et de l'ancienneté, et la dispersion autour.",
+  pre:"matplotlib installé.",
+  cmd:"PYTHONPATH=src python src/xai_pdp.py",
+  res:"montant     PDP de 0.004 a 0.447\nanciennete  PDP de 0.033 a 0.239\n\nreports/pdp_ice.png ecrit",
+  lect:"Le PDP du montant est plat jusque vers 1 000 MAD puis monte ; celui de l'ancienneté descend. Les ICE sont très dispersées : l'effet du montant dépend fortement de <code>nuit</code>. La moyenne cache donc des cas très différents — c'est la limite du PDP, et la raison d'être de l'ICE.",
+  piege:["<i>Partial dependence plots are not supported for integer data</i> : convertir avec <code>Xte.astype(float)</code>.","Ne pas lire un PDP comme une courbe de causalité : c'est une moyenne sur des clients qui n'existent pas forcément."]},
+
+ 3:{t:'SHAP local', d:'15 min', st:'ok',
+  clair:"L'explication exigée quand la cliente demande <i>pourquoi</i>. SHAP répartit l'écart entre la moyenne du modèle et la prédiction entre les quatre variables.",
+  obj:"Produire le waterfall du dossier, vérifier l'efficacité, et écrire la phrase pour la cliente.",
+  pre:"shap installé. TreeExplainer : exact et rapide sur les arbres.",
+  cmd:"PYTHONPATH=src python src/xai_local.py",
+  res:"moyenne du modele : 0.1153\nnuit        +0.3677\nmontant     +0.3553\nanciennete  +0.0801\nfreq_24h    -0.0286\nsomme            : 0.8899\nprediction       : 0.8899",
+  lect:"<b>somme = prédiction</b> : la propriété d'efficacité est vérifiée, l'explication est complète. Les deux causes principales — nuit +0,37 et montant +0,36 — pèsent 85 % de l'écart à la moyenne.",
+  phrase:"« Votre paiement de 1 800 dirhams a été mis en attente parce qu'il a été effectué de nuit pour un montant élevé, sur un compte ouvert depuis 30 mois ; un conseiller le vérifie et vous rappelle. »",
+  piege:["<code>ex(CAS)[0, :, 1]</code> : l'indice 1 sélectionne la classe <i>fraude</i>. Avec l'indice 0 on explique le contraire.","Ne jamais donner les chiffres SHAP au client : seulement les deux causes, en français."]},
+
+ 4:{t:'SHAP global', d:'10 min', st:'ok',
+  clair:"400 explications locales agrégées. Contrairement à la MDI, cette vue globale reste cohérente avec ce qu'on dit à chaque client.",
+  obj:"Produire le beeswarm et le nuage de dépendance du montant.",
+  pre:"Étape 3 comprise.",
+  cmd:"PYTHONPATH=src python src/xai_global.py",
+  res:"montant       0.1155\nanciennete    0.0578\nnuit          0.0571\nfreq_24h      0.0555\ngraphiques ecrits",
+  lect:"Le montant domine, les trois autres se valent. Le nuage <code>shap_montant.png</code> situe le basculement vers 1 000 MAD, et la couleur (<code>nuit</code>) montre que ce seuil descend la nuit : à montant égal, un paiement nocturne contribue davantage.",
+  piege:["Trois classements — MDI, permutation, SHAP — trois réponses. Seul « le montant en tête » est robuste : c'est la seule chose à communiquer."]},
+
+ 5:{t:'LIME et la stabilité', d:'15 min', st:'ok',
+  clair:"LIME approxime le modèle autour du dossier par une règle simple. Il tire un voisinage au hasard : <b>l'explication change d'un tirage à l'autre</b>. On mesure de combien.",
+  obj:"Cinq graines, deux tailles de voisinage ; repérer quelles contributions changent de signe.",
+  pre:"lime installé.",
+  cmd:"PYTHONPATH=src python src/xai_lime.py",
+  res:"regles : ['montant > 1007.36', 'nuit > 0.00',\n          '29.00 < anciennete <= 60.00', '3.00 < freq_24h <= 4.00']\n\n--- 500 voisins   montant   nuit   anciennete  freq_24h\ngraine 0          +0.459  +0.244   -0.007     -0.035\ngraine 1          +0.499  +0.244   +0.060     -0.018\ngraine 4          +0.479  +0.189   -0.005     -0.035\n--- 2000 voisins\ngraine 1          +0.429  +0.236   +0.032     -0.037\ngraine 2          +0.440  +0.180   +0.025     +0.012",
+  lect:"<b>Stables :</b> montant (+0,38 à +0,50) et nuit (+0,18 à +0,24), toujours positifs. <b>Instables :</b> anciennete change de signe à 500 voisins, freq_24h à 2 000 voisins.",
+  phrase:"Règle avant de communiquer : ne citer une contribution que si son signe est identique sur au moins cinq tirages. Ici, on ne parle que du montant et de l'heure.",
+  piege:["Une explication LIME unique, sans test de stabilité, n'a aucune valeur de preuve.","Augmenter le voisinage stabilise une variable et en déstabilise une autre : ce n'est pas un réglage qui règle le problème."]},
+
+ 6:{t:'Contrefactuels', d:'10 min', st:'ok',
+  clair:"Une explication sans recours n'en est pas une. On cherche le plus petit changement qui ferait repasser la probabilité sous 0,5.",
+  obj:"Produire trois contrefactuels et trancher lequel est actionnable.",
+  pre:"Étape 3 faite.",
+  cmd:"PYTHONPATH=src python src/contrefactuel.py",
+  res:"situation reelle       : P = 0.89\nmeme paiement de jour  : P = 0.098\nmontant <= 530 MAD     : P = 0.418\nanciennete >= 92 mois  : P = 0.39",
+  tbl:{h:['Contrefactuel','Actionnable ?','Verdict'],r:[
+    ['Payer de jour','Oui','À retenir — 0,89 → 0,10'],
+    ['Montant ≤ 530 MAD','Oui, mais inutile','Conseil de contournement ; ferait monter freq_24h'],
+    ['Ancienneté ≥ 92 mois','Non','Elle ne peut pas rajeunir son compte de 62 mois']]},
+  phrase:"Contrefactuel retenu : « le même paiement effectué en journée ne serait pas mis en attente. »",
+  piege:["Proposer « ayez 92 mois d'ancienneté » serait une explication sans recours — ce que le RGPD et la loi 09-08 refusent.","Proposer de fractionner le paiement, c'est apprendre au client à contourner la détection."]},
+
+ 7:{t:'Démasquer une fuite de données', d:'10 min', st:'ok',
+  clair:"On ajoute <code>statut_enquete</code>, le résultat de l'enquête de la banque — connu <b>après</b> la décision. Le score s'envole. L'importance par permutation dénonce la colonne.",
+  obj:"Reconnaître une fuite à deux signaux, et produire le modèle « tricheur » pour l'étape 14.",
+  pre:"Aucun — le script réentraîne depuis le CSV.",
+  cmd:"PYTHONPATH=src python src/fuite.py",
+  res:"F1 avec la colonne : 0.9323      (contre 0.8636 sans)\nstatut_enquete    0.754\nmontant           0.285\nnuit              0.056\nanciennete        0.046\nfreq_24h          0.045\nmodele et donnees avec fuite ecrits",
+  lect:"Deux signaux. <b>Un :</b> statut_enquete pèse 0,754, presque trois fois le montant, alors qu'aucune variable métier n'avait dépassé 0,6. <b>Deux :</b> un gain de 7 points de F1 obtenu en ajoutant une seule colonne signifie presque toujours que cette colonne contient la réponse.",
+  piege:["Un bon score n'est jamais une bonne nouvelle en soi : c'est d'abord une hypothèse à vérifier.","Écrit <code>models/model_fuite.pkl</code> et <code>data/transactions_fuite.csv</code> — ne pas les supprimer, l'étape 14 s'en sert."]},
+
+ 8:{t:'Modèles lisibles', d:'15 min', st:'ok',
+  clair:"Combien coûte la lisibilité ? On mesure une régression logistique et des arbres de profondeurs croissantes, face aux 0,8636 de la forêt.",
+  obj:"Chiffrer l'écart, et voir l'effet d'une seule variable bien construite : log(montant).",
+  pre:"Étape 1 faite.",
+  cmd:"PYTHONPATH=src python src/lisibles.py",
+  res:"logistique, montant brut F1 = 0.7407\nlogistique, log(montant) F1 = 0.8593   <- +0,12\ncote x 0.928 par mois d'anciennete ; x 4.76 par transaction en 24 h\n\narbre profondeur 3   :   8 feuilles, F1 = 0.5737\narbre profondeur 6   :  50 feuilles, F1 = 0.7510\nforet                : F1 = 0.8636\n\nMme Benali : feuille 13 | P = 0.983",
+  lect:"L'arbre de profondeur 3 en trois règles : <b>SI</b> montant &gt; 1 505,7 <b>ET</b> nuit <b>ALORS</b> fraude ; <b>SI</b> montant &gt; 1 505,7 <b>ET</b> de jour <b>ET</b> ancienneté ≤ 69,5 <b>ALORS</b> fraude ; <b>SINON</b> légitime. Chemin de M<sup>me</sup> Benali → feuille 13, P = 0,983.",
+  phrase:"En production : la logistique avec log(montant). Elle perd 0,004 de F1 — du bruit — et donne gratuitement ce que la forêt ne donne qu'au prix d'un calcul SHAP : une formule stable, des coefficients auditables, la même explication pour tout le monde.",
+  piege:["À quelques millièmes près, l'arbre de profondeur 6 peut donner 0,7510 ou 0,7529 selon les versions : les égalités entre seuils ne sont pas départagées partout de la même façon."]},
+
+ 9:{t:'EBM, monotonie, substitut', d:'15 min', st:'warn',
+  clair:"Trois idées : un modèle dont <b>l'explication est le modèle</b> (EBM), l'injection du bon sens métier (monotonie), et l'arbre court qui tente d'imiter la forêt (substitut).",
+  obj:"Vérifier l'explication EBM à la main, et mesurer ce que vaut vraiment un substitut.",
+  pre:"interpret installé.",
+  cmd:"PYTHONPATH=src python src/ebm_monotonie.py",
+  res:"EBM            F1 = 0.8538\nMme Benali     : {'montant': 5.63, 'anciennete': 1.73,\n                  'freq_24h': 0.04, 'nuit': 4.33} + constante -7.66\n                 -> P = 0.983\nboosting sans contrainte  F1 = 0.8390\nboosting avec contrainte  F1 = 0.8527\nsubstitut prof. 3 : accord 92.1%, sur les fraudes 56.9%\nsubstitut prof. 5 : accord 95.4%, sur les fraudes 74.6%",
+  diff:"Le cours annonce 5,69 / 1,74 / 0,04 / 4,37 et −7,73 → 0,984 ; écart dû à la version d'interpret, sans effet sur la lecture.",
+  lect:"<b>Vérification à la main :</b> −7,66 + 5,63 + 1,73 + 0,04 + 4,33 = 4,07, et 1/(1+e^−4,07) = 0,983. <b>Monotonie :</b> sans contrainte le risque remonte vers 45 mois ; avec la contrainte, le F1 <i>monte</i> (0,8527 vs 0,8390) — imposer le bon sens corrige du surapprentissage.",
+  phrase:"Pourquoi 92 % d'accord ne cachent que 57 % sur les fraudes : les fraudes font 11,4 % des cas, donc un substitut qui dirait « légitime » partout atteindrait déjà 88,6 %. Sur les 11,4 % qui comptent, l'arbre court se trompe une fois sur deux.",
+  piege:["Un substitut global ne doit jamais servir à justifier une décision individuelle."]},
+
+ 10:{t:'Équité par groupe', d:'10 min', st:'ok',
+  clair:"Un groupe A/B <b>fictif</b>, plus fréquent chez les clients récents, est attribué aux transactions de test. Le modèle ne le voit jamais — et pourtant.",
+  obj:"Mesurer trois métriques par groupe et choisir celle qui compte.",
+  pre:"fairlearn installé.",
+  cmd:"PYTHONPATH=src python src/equite.py",
+  res:"        taux_alerte  fausses_alertes  rappel\nA            0.0783           0.0108  0.8462\nB            0.1506           0.0213  0.8551\ntaux reel de fraude : A 0.0807, B 0.1551\necart entre groupes : fausses_alertes 0.0105",
+  lect:"Les clients <b>honnêtes</b> du groupe B subissent deux fois plus de fausses alertes (2,13 % contre 1,08 %). L'ancienneté sert de <b>proxy</b> au groupe. Supprimer la variable sensible ne suffit jamais : il faut mesurer.",
+  phrase:"Métrique à retenir : le taux de fausses alertes. Pas la parité démographique — l'écart de 0,072 reflète un écart réel de fraude (8,1 % contre 15,5 %) et l'égaliser reviendrait à sous-surveiller B. Pas le rappel : il est déjà égal.",
+  piege:["Les groupes sont fictifs : c'est une démonstration de méthode, pas un audit."]},
+
+ 11:{t:'MLflow et fiche modèle', d:'15 min', st:'ok',
+  clair:"Les explications doivent vivre <b>avec la version du modèle</b>, pas dans un dossier oublié. On les journalise, et l'équité devient une métrique suivie.",
+  obj:"Cinq images + MODEL_CARD.md en artefacts, f1 et ecart_fausses_alertes en métriques.",
+  pre:"Serveur MLflow démarré.",
+  cmd:"mlflow server --host 127.0.0.1 --port 5000 \\\n  --backend-store-uri sqlite:///mlflow.db \\\n  --default-artifact-root ./mlartifacts\n\nPYTHONPATH=src python src/journaliser.py",
+  res:"exp 1  tp8-explicabilite\n   run 89d3c989  xai-foret-v1  FINISHED\n   metrics   : f1 = 0.8636 - ecart_fausses_alertes = 0.0105\n   artifacts : explications/ (5 images) + MODEL_CARD.md\n   tag       : revue = \"a valider par le metier\"",
+  lect:"Rubrique « Limites connues » de la fiche à compléter : validité liée à la version des données, instabilité LIME sur deux variables, groupes A/B fictifs, contrefactuels non vérifiés comme atteignables, substitut à 57 % sur les fraudes.",
+  piege:["<b>Sous macOS, le port 5000 est pris par le Récepteur AirPlay en IPv6.</b> <code>localhost:5000</code> renvoie 403 et une page blanche : utiliser <code>127.0.0.1:5000</code>, ou un autre port."]},
+
+ 12:{t:'Orange · les mêmes explications sans code', d:'30 min', st:'warn',
+  clair:"L'add-on <b>Explain</b> ajoute à Orange des widgets qui reposent sur SHAP. Le workflow est déjà construit dans <code>workflows/explication-tp8.ows</code> : il suffit de l'ouvrir.",
+  obj:"Retrouver sans écrire une ligne : Feature Importance, Explain Model, ICE et Explain Prediction.",
+  pre:"Orange du TP 5. L'add-on Explain n'est pas encore installé sur le poste.",
+  cmd:"# dans Orange : Options > Add-ons > cocher Explain > OK, puis redemarrer\n# puis ouvrir workflows/explication-tp8.ows",
+  res:"8 widgets, 11 liaisons\nFile (transactions) --Data----------> Data Sampler\nData Sampler  --Data Sample-------> Random Forest  (100 arbres)\nRandom Forest --Model------------> Feature Importance, Explain Model, ICE\nData Sampler  --Remaining Data---> Feature Importance, Explain Model, ICE\nData Sampler  --Data Sample------> Explain Prediction (Background Data)\nFile (Benali) --Data-------------> Explain Prediction (Data)",
+  lect:"Les données sont fournies à l'en-tête natif d'Orange (<code>data/*-orange.csv</code>) : trois lignes — noms, types, drapeaux — qui déclarent <code>fraude</code> comme classe sans passer par l'éditeur de domaine.",
+  phrase:"Deux différences à expliquer. <b>1.</b> Orange traite nuit comme catégorielle : sa contribution se partage entre nuit=0 et nuit=1 (+0,18 et +0,17) ; il faut les additionner, +0,36. <b>2.</b> Ce n'est pas le même modèle (100 arbres, autre découpage) : P = 0,91 au lieu de 0,89. Le diagnostic, lui, est identique.",
+  piege:["Régler <i>Target class</i> sur <b>1</b> dans Explain Model, ICE et Explain Prediction — réglage contextuel, il ne peut pas être inscrit dans le .ows.","Si la valeur de base vaut 0,89 et la prédiction 0,09, la classe cible est restée sur 0.","Dans ICE, choisir la variable <code>montant</code>."]},
+
+ 13:{t:'H2O · expliquer le modèle AutoML', d:'20 min', st:'warn',
+  clair:"Les <i>Stacked Ensemble</i> ne fournissent pas de contributions SHAP : on explique le meilleur <b>XGBoost</b> de la même recherche. H2O renvoie les contributions en <b>log-cote</b>, avec un terme constant <code>BiasTerm</code>.",
+  obj:"Retrouver le même diagnostic sur une plateforme AutoML, dans une autre unité.",
+  pre:"Java 17 et le paquet h2o installés.",
+  cmd:"JAR=$(python -c \"import h2o,os;print(os.path.dirname(h2o.__file__))\")/backend/bin/h2o.jar\njava -jar $JAR -port 54321\n\nPYTHONPATH=src python src/h2o_xai.py",
+  res:"Attendu :\nvariable  scaled_importance\nmontant        1.000\nanciennete     0.533\nfreq_24h       0.487\nnuit           0.285\nMme Benali (log-cote) : montant 3.023, nuit 3.384,\n   anciennete 0.456, freq_24h -0.723, BiasTerm -2.463\nP(fraude) = 0.975",
+  diff:"Non exécuté : le paquet h2o (266 Mo) était encore en téléchargement. Le script est écrit et prêt.",
+  lect:"Vérification : −2,463 + 3,023 + 0,456 − 0,723 + 3,384 = 3,677, et 1/(1+e^−3,677) = 0,975.",
+  piege:["Ne pas utiliser <code>xgb.shap_summary_plot()</code> : avec H2O 3.46 et numpy 2 il échoue (<i>'cols_py' expects 2 but was passed 3</i>). On récupère les contributions avec <code>predict_contributions</code> et on trace avec shap.","Le jar du TP 6 est marqué <code>dataless</code> par iCloud : <code>java -jar</code> reste muet le temps de rapatrier 279 Mo."]},
+
+ 14:{t:'Prefect · garde-fou d\'explicabilité', d:'20 min', st:'ok',
+  clair:"Un contrôle automatique au réentraînement : si une variable <b>inconnue au moment de la décision</b> apparaît dans les importances, ou si <b>une seule variable écrase les autres</b>, le modèle est refusé.",
+  obj:"Le tester sur le bon modèle, puis sur le modèle tricheur de l'étape 7.",
+  pre:"prefect installé. Étape 7 faite.",
+  cmd:"PREFECT_API_URL=http://127.0.0.1:4200/api \\\n  python src/flow_xai.py\n\nPREFECT_API_URL=http://127.0.0.1:4200/api \\\n  python src/flow_xai.py models/model_fuite.pkl data/transactions_fuite.csv",
+  res:"1er lancement :\nimportances : montant 0.586, freq_24h 0.283, anciennete 0.264, nuit 0.194\nexplications plausibles : montant en tete (44%)\nFlow run 'olivine-mussel' - Completed()\n\n2e lancement :\nimportances : statut_enquete 0.754, montant 0.285, ...\nValueError: variables non autorisees : ['statut_enquete']\nFlow run 'colorful-woodpecker' - Failed()",
+  lect:"Les deux exécutions apparaissent dans l'interface Prefect, l'une verte, l'autre rouge. À ajouter au flux <code>reentrainement</code> du TP 7, entre l'évaluation et la notification.",
+  phrase:"Si la colonne fautive s'appelait montant_verifie, le garde-fou 1 ne verrait rien. C'est le garde-fou 2 qui la prendrait : 0,754 / 1,186 = 64 %, au-dessus du seuil de 60 %.",
+  piege:["Un troisième garde-fou serait utile : refuser un gain de F1 anormal par rapport à la référence (0,9323 contre 0,8636, soit +8 % sans changer de modèle)."]},
+
+ 15:{t:'Synthèse · le même dossier, cinq outils', d:'15 min', st:'ok',
+  clair:"Le même dossier passé dans cinq outils. Les niveaux diffèrent, les unités aussi — ce qui doit converger, c'est le <b>classement</b>.",
+  obj:"Remplir le tableau et formuler la règle de comparaison honnête.",
+  pre:"Étapes 3, 5, 9, 12 et 13.",
+  tbl:{h:['Outil','P(fraude)','Deux causes','Forme'],r:[
+    ['Forêt + SHAP','0,8899','nuit +0,37, montant +0,36','probabilité, exacte'],
+    ['Forêt + LIME','0,8899','montant +0,45, nuit +0,21','règle, approchée'],
+    ['EBM','0,983','montant +5,63, nuit +4,33','log-cote, exacte'],
+    ['Orange Explain','0,91','montant +0,38, nuit +0,36','sans code'],
+    ['H2O XGBoost','0,975','nuit +3,38, montant +3,02','log-cote']]},
+  lect:"Quatre règles pour comparer honnêtement : <b>1.</b> ramener à la même échelle — un +5,63 de log-cote et un +0,36 de probabilité ne se comparent pas en valeur, seulement en signe, rang et part. <b>2.</b> additionner ce qu'un outil a éclaté (nuit chez Orange). <b>3.</b> accepter que des modèles différents donnent des niveaux différents. <b>4.</b> comparer les classements, pas les nombres.",
+  phrase:"Les cinq outils disent la même chose : montant et nuit en tête, ancienneté ensuite, freq_24h négligeable ou négative. C'est cette convergence qui fait preuve, pas la coïncidence des chiffres.",
+  piege:["Reconstituer la décision dans six mois suppose six traces : version du modèle, version DVC des données, les images, les métriques, la fiche modèle, le code commité. Il manque le journal des décisions et le hash du commit par run MLflow."]}
+};
+
+const canvas = document.getElementById('canvas');
+const svg = document.getElementById('edges');
+const side = document.getElementById('side');
+const PH = {io:'var(--io)', A:'var(--phaseA)', B:'var(--phaseB)', S:'var(--phaseS)'};
+const NW = 150, NH = 54;
+let cur = 's1', mode = 'step', done = new Set();
+
+try{ const r = localStorage.getItem('tp8done'); if(r) done = new Set(JSON.parse(r)); }catch(e){}
+function save(){ try{ localStorage.setItem('tp8done', JSON.stringify([...done])); }catch(e){} }
+
+const byId = Object.fromEntries(NODES.map(n => [n.id, n]));
+const els = {};
+
+NODES.forEach(n => {
+  const b = document.createElement('button');
+  b.className = 'node' + (n.ph === 'io' ? ' io' : '');
+  b.style.cssText = `left:${n.x}px; top:${n.y}px; --c:${PH[n.ph]}`;
+  b.dataset.id = n.id;
+  b.innerHTML = `<span class="num">${n.n ? 'ÉTAPE ' + n.n : n.num}${n.ph!=='io' ? '<i class="dot"></i>' : ''}</span>`
+              + `<span class="lbl">${n.lbl}</span>`;
+  b.addEventListener('click', () => select(n.id));
+  canvas.appendChild(b);
+  els[n.id] = b;
+});
+
+function anchors(s, t){
+  if (s.x === t.x){                                   // même colonne : bas -> haut
+    return {x1:s.x+NW/2, y1:s.y+NH, x2:t.x+NW/2, y2:t.y,
+            d:`M${s.x+NW/2} ${s.y+NH} L${t.x+NW/2} ${t.y}`};
+  }
+  const x1 = s.x + NW, y1 = s.y + NH/2, x2 = t.x, y2 = t.y + NH/2;
+  const dx = Math.max(32, (x2 - x1) * 0.5);
+  return {d:`M${x1} ${y1} C${x1+dx} ${y1}, ${x2-dx} ${y2}, ${x2} ${y2}`};
+}
+const paths = EDGES.map(([a, b]) => {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', anchors(byId[a], byId[b]).d);
+  p.setAttribute('class', 'edge');
+  p.dataset.a = a; p.dataset.b = b;
+  svg.appendChild(p);
+  return p;
+});
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+
+function render(){
+  const n = byId[cur];
+  const io = n.ph === 'io';
+  const d = io ? IO[cur] : S[n.n];
+  const c = PH[n.ph];
+  const isDone = done.has(cur);
+  const steps = NODES.filter(x => x.n);
+  const idx = steps.findIndex(x => x.id === cur);
+  const nxt = idx >= 0 && idx < steps.length - 1 ? steps[idx + 1].id : null;
+
+  let h = `<div class="sidehead" style="--c:${c}">
+      <span class="chip">${io ? n.num : 'ÉTAPE ' + n.n}</span>
+      <h2>${io ? d.t : d.t}</h2>
+    </div>`;
+  if (!io) h += `<div class="sub">Durée indicative : ${d.d} &nbsp;·&nbsp; ${
+      d.st === 'ok' ? '<span class="badge ok">fait et conforme</span>'
+                    : '<span class="badge warn">à finir</span>'}</div>`;
+  h += `<div class="clair">${d.clair}</div>`;
+
+  if (!io && (d.obj || d.pre)) h += `<div class="duo">
+      <div><h3>Objectif</h3><p>${d.obj}</p></div>
+      <div><h3>Prérequis</h3><p>${d.pre}</p></div></div>`;
+
+  if (d.cmd) h += `<div><h3>Commandes à copier</h3>
+      <div class="cmdbox"><button class="copy" data-c="${esc(d.cmd).replace(/"/g,'&quot;')}">Copier</button>
+      <pre>${esc(d.cmd)}</pre></div></div>`;
+
+  if (d.res) h += `<div><h3>Résultat ${d.diff ? 'attendu' : 'obtenu'}</h3>
+      <pre class="res${d.diff ? ' diff' : ''}">${esc(d.res)}</pre>
+      ${d.diff ? `<p style="font-size:.8rem;color:var(--muted);margin-top:7px">${d.diff}</p>` : ''}</div>`;
+
+  if (d.tbl) h += `<div><h3>Tableau</h3><div class="tablewrap"><table><thead><tr>${
+      d.tbl.h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${
+      d.tbl.r.map(r => `<tr>${r.map((c2, i) => `<td${i === 1 && d.tbl.h[1] === 'P(fraude)' ? ' class="n"' : ''}>${c2}</td>`).join('')}</tr>`).join('')
+    }</tbody></table></div></div>`;
+
+  if (d.lect) h += `<div><h3>Ce qu'il faut voir</h3><p style="font-size:.88rem;margin:0">${d.lect}</p></div>`;
+  if (d.phrase) h += `<div class="clair" style="border-left-color:var(--cool);background:var(--cool-bg)">${d.phrase}</div>`;
+  if (d.piege) h += `<div><h3>Pièges à éviter</h3><ul>${d.piege.map(p => `<li>${p}</li>`).join('')}</ul></div>`;
+
+  if (!io) h += `<div class="sidefoot">
+      <label class="chk"><input type="checkbox" id="fait" ${isDone ? 'checked' : ''}> Étape faite</label>
+      <button class="next" id="nextBtn" ${nxt ? '' : 'disabled'}>Suivante →</button></div>`;
+
+  side.innerHTML = h;
+  side.scrollTop = 0;
+
+  const cp = side.querySelector('.copy');
+  if (cp) cp.addEventListener('click', () => {
+    const txt = cp.dataset.c;
+    const ok = () => toast('Copié');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(ok).catch(() => selectPre(cp));
+    } else selectPre(cp);
+  });
+  const fait = side.querySelector('#fait');
+  if (fait) fait.addEventListener('change', () => {
+    fait.checked ? done.add(cur) : done.delete(cur);
+    save(); paint();
+  });
+  const nb = side.querySelector('#nextBtn');
+  if (nb && nxt) nb.addEventListener('click', () => select(nxt));
+}
+
+function selectPre(btn){
+  const pre = btn.parentElement.querySelector('pre');
+  const r = document.createRange(); r.selectNodeContents(pre);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  toast('Sélectionné — ⌘C pour copier');
+}
+let tt;
+function toast(m){
+  const t = document.getElementById('toast');
+  t.textContent = m; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1600);
+}
+
+function paint(){
+  const steps = NODES.filter(x => x.n);
+  const reach = new Set(['data','model','commun']);
+  let allow = true;
+  steps.forEach(s => {                       // pas à pas : jusqu'à la première non faite
+    if (allow) reach.add(s.id);
+    if (!done.has(s.id)) allow = false;
+  });
+  NODES.forEach(n => {
+    const e = els[n.id];
+    e.classList.toggle('done', done.has(n.id));
+    e.classList.toggle('dim', mode === 'step' && !reach.has(n.id) && n.id !== cur);
+    e.setAttribute('aria-current', n.id === cur ? 'true' : 'false');
+  });
+  paths.forEach(p => p.classList.toggle('hot', p.dataset.a === cur || p.dataset.b === cur));
+  const k = steps.filter(s => done.has(s.id)).length;
+  document.getElementById('progTxt').textContent = k + ' / 15';
+  document.getElementById('progBar').style.width = (k / 15 * 100) + '%';
+}
+
+function select(id){ cur = id; render(); paint(); }
+
+document.getElementById('mStep').addEventListener('click', () => setMode('step'));
+document.getElementById('mAll').addEventListener('click', () => setMode('all'));
+function setMode(m){
+  mode = m;
+  document.getElementById('mStep').setAttribute('aria-pressed', m === 'step');
+  document.getElementById('mAll').setAttribute('aria-pressed', m === 'all');
+  paint();
+}
+document.getElementById('reset').addEventListener('click', () => {
+  done.clear(); save(); paint(); toast('Progression remise à zéro');
+});
+
+select('s1');
+</script>
+</body>
+</html>

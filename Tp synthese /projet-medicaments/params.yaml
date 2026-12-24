@@ -1,0 +1,33 @@
+donnees:
+  fichier_brut: data/brut/ref-des-medicaments-cnops-2014.xlsx
+  dossier_prepare: data/prepare
+decoupage:
+  test_size: 0.25
+  random_state: 42
+algorithme: arbre
+hyperparametres:
+  boosting:
+    max_iter: 300
+    learning_rate: 0.1
+  svm:
+    C: 1.0
+    kernel: rbf
+  arbre:
+    max_depth: 8
+    min_samples_leaf: 5
+  logistique:
+    C: 1.0
+    max_iter: 2000
+  knn:
+    n_neighbors: 15
+  bayes: {}
+validation:
+  metrique: f1_generique
+  seuil: 0.75
+types_approuves_skops:
+- sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor
+- sklearn.tree._tree.Tree
+mlflow:
+  uri_suivi: http://127.0.0.1:5002
+  experience: medicaments-pipeline
+  modele_enregistre: medicament-generique

@@ -1,0 +1,20 @@
+{
+  "algorithme": "arbre",
+  "famille": "arbre de decision seul",
+  "hyperparametres": {
+    "max_depth": 8,
+    "min_samples_leaf": 5
+  },
+  "duree_entrainement_s": 0.029,
+  "variables": [
+    "ppv",
+    "ph",
+    "prix_br",
+    "dosage_num",
+    "taux_remb",
+    "nb_presentations_dci",
+    "ratio_ppv_median_dci",
+    "ratio_br_ppv",
+    "ecart_ppv_ph"
+  ]
+}

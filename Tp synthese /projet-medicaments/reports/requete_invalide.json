@@ -1,0 +1,14 @@
+{
+  "dataframe_split": {
+    "columns": [
+      "ppv",
+      "ph"
+    ],
+    "data": [
+      [
+        "gratuit",
+        12.0
+      ]
+    ]
+  }
+}

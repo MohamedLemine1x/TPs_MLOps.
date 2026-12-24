@@ -1,0 +1,144 @@
+================================================================================
+  TP 5 - Explorer les plateformes AutoML et low-code
+  Deploiement d'Applications Intelligentes - 5IIR
+================================================================================
+
+Objectif : comparer quatre approches de construction d'un modele de detection
+de fraude sur le meme jeu de donnees (transactions.csv, 5000 lignes, 5 colonnes)
+  1. Reglage manuel (TP 3, reference)
+  2. FLAML (AutoML en Python)
+  3. Orange (plateforme low-code visuelle)
+  4. KNIME Analytics Platform (low-code + composant AutoML)
+
+
+================================================================================
+  PARTIE A - FLAML (AutoML Python)
+================================================================================
+
+Etape 1 - Reference
+--------------------
+  - Modele : Logistic Regression (max_iter=1000)
+  - Score F1 de reference : 0.7407
+  - Ce score sert de base de comparaison pour les approches automatisees.
+
+Etape 2 - Recherche AutoML avec FLAML
+--------------------------------------
+  - Budget 10 s  : modele lgbm | F1 ~ 0.855
+  - Budget 60 s  : modele lgbm | F1 ~ 0.864
+  - Budget 120 s : modele lgbm | F1 ~ 0.864
+  - Observation : douze fois plus de temps de calcul pour environ un centieme
+    de F1 supplementaire. Le rendement decroissant est net.
+  - Familles explorees : lgbm, rf, xgboost, extra_tree, xgb_limitdepth, lrl1
+  - Meilleure config : LightGBM avec hyperparametres optimises automatiquement.
+  - Toutes les recherches ont ete tracees dans MLflow (experience tp5-automl).
+
+Etape 3 - Inspection de la recherche
+--------------------------------------
+  - Le fichier flaml.log contient une ligne par essai : c'est la trace d'audit.
+  - On peut verifier quels modeles ont ete testes et dans quel ordre.
+  - FLAML explore d'abord les modeles rapides puis affine les meilleurs.
+
+
+================================================================================
+  PARTIE B - Orange (low-code visuel)
+================================================================================
+
+Etape 4 - Chargement des donnees et designation de la cible
+------------------------------------------------------------
+  - Widget File : chargement de data/transactions.csv
+  - 5000 instances, 5 features, pas de valeurs manquantes
+  - Colonne fraude designee comme target (type categorical)
+
+Etape 5 - Comparaison de 5 algorithmes (Test and Score)
+---------------------------------------------------------
+  - Data Sampler : 75% train / 25% test, stratifie, replicable
+  - Test and Score configure sur test data, target = 1 (classe fraude)
+  - Resultats obtenus :
+
+    Modele                  AUC     CA     F1     Prec   Recall
+    ---------------------------------------------------------------
+    Logistic Regression     0.979   0.952  0.781  0.811  0.754
+    kNN                     0.825   0.904  0.478  0.625  0.387
+    Tree                    0.845   0.950  0.756  0.857  0.676
+    Random Forest           0.977   0.958  0.813  0.831  0.796
+    Gradient Boosting       0.989   0.965  0.837  0.883  0.796
+
+  - Le Gradient Boosting est le meilleur en F1 (0.837).
+  - Le kNN a le F1 le plus faible (0.478) : il rate 6 fraudes sur 10.
+  - Attention : CA (accuracy) est trompeuse avec un desequilibre a 11% de fraudes.
+
+Etape 6 - Ameliorations sans code
+-----------------------------------
+  - Ajout du widget Preprocess : normalisation (mu=0, sigma=1) reliee a kNN
+    via Preprocessor. Ameliore le kNN qui depend des distances.
+  - Random Forest : nombre d'arbres passe de 10 a 100 (Replicable training coche).
+  - Confusion Matrix : reliee a Test and Score pour visualiser les erreurs
+    du Gradient Boosting.
+  - Modele sauvegarde : Save Model relie a Gradient Boosting via Data Sampler,
+    exporte en tp-mlops/models/fraude-gb.pkcls.
+  - Workflow sauvegarde : orangetp.ows (format XML, versionnable avec Git).
+
+
+================================================================================
+  PARTIE C - KNIME Analytics Platform
+================================================================================
+
+Etape 7 a 9 - Construction du workflow
+----------------------------------------
+  - Workflow KNIME construit avec les noeuds :
+    - File Reader : chargement de transactions.csv
+    - Partitioning : 75/25 stratifie
+    - Modeles : Decision Tree, Random Forest, Gradient Boosted Trees, XGBoost
+    - Scorer : matrice de confusion et metriques
+  - Workflow exporte : workflows/tp5-fraude-complet.knwf
+
+Etape 10 - Composant AutoML de KNIME
+--------------------------------------
+  - Le composant AutoML du Hub KNIME a ete utilise.
+  - Probleme rencontre : 124 noeuds MISSING apres installation des extensions
+    (l'installation et le redemarrage n'etaient pas separes).
+  - Diagnostic et reparation documentes dans reports/fix-automl-knime.md :
+    le composant a ete retelechage depuis le Hub et remplace manuellement.
+  - Le composant AutoML utilise XGBoost Predictor pour la prediction finale.
+  - Workflow de preparation des donnees exporte dans models/data preparation/.
+
+Etape 11 - Export du modele
+-----------------------------
+  - Le workflow de prediction (data preparation) est exporte en composant
+    reutilisable, contenant :
+    - Normalizer Apply (PMML)
+    - Missing Value Apply
+    - Column Filter / Reference Column Filter
+    - XGBoost Predictor
+    - Denormalizer (PMML)
+
+
+================================================================================
+  COMPARAISON DES APPROCHES
+================================================================================
+
+  Approche           F1       Temps     Avantages             Inconvenients
+  ---------------------------------------------------------------------------
+  Reference (LR)     0.741    < 1 s     Simple, interpretable Sous-optimal
+  FLAML 60 s         0.864    60 s      Automatique, trace    Boite noire
+  Orange (GB)        0.837    ~ 5 min   Visuel, sans code     Pas de trace MLflow
+  KNIME (AutoML)     ~ 0.85   ~ 10 min  Composants riches     Lourd, bugs extensions
+
+  - FLAML donne le meilleur F1 mais le modele est plus opaque.
+  - Orange est le plus rapide a prendre en main pour un non-programmeur.
+  - KNIME offre le plus de flexibilite mais demande plus de configuration.
+  - Aucun outil low-code ne gere nativement la graine ni le desequilibre sans
+    intervention manuelle.
+
+
+================================================================================
+  FICHIERS PRODUITS
+================================================================================
+
+  orangetp.ows .............. workflow Orange complet
+  saveauto1.pkcls ........... modele sauvegarde depuis Orange
+  tp-mlops/workflows/tp5-fraude-complet.knwf ... workflow KNIME
+  tp-mlops/models/data preparation/ ............ composant KNIME exporte
+  tp-mlops/reports/fix-automl-knime.md ......... diagnostic reparation AutoML
+
+================================================================================

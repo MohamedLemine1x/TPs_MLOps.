@@ -1,0 +1,5 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo "IMIDAZOL (fluconazole, generique) et MOTI LYO (domperidone, princeps)"; curl -sS -X POST http://127.0.0.1:8000/invocations -H "Content-Type: application/json" -d @reports/requete_valide.json; echo
+IMIDAZOL (fluconazole, generique) et MOTI LYO (domperidone, princeps)
+{"predictions": [1, 0]}
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

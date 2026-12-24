@@ -1,0 +1,39 @@
+{
+  "dataframe_split": {
+    "columns": [
+      "ppv",
+      "ph",
+      "prix_br",
+      "dosage_num",
+      "taux_remb",
+      "nb_presentations_dci",
+      "ratio_ppv_median_dci",
+      "ratio_br_ppv",
+      "ecart_ppv_ph"
+    ],
+    "data": [
+      [
+        27.0,
+        17.9,
+        71.375,
+        150.0,
+        0.7,
+        93.0,
+        0.375,
+        1.0,
+        9.1
+      ],
+      [
+        53.0,
+        35.1,
+        44.0,
+        10.0,
+        0.7,
+        18.0,
+        1.4825174825174825,
+        0.8301886792452831,
+        17.9
+      ]
+    ]
+  }
+}

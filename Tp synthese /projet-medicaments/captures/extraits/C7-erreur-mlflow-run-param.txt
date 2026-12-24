@@ -1,0 +1,10 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % source .venv/bin/activate; sed -n "/^algorithme:/p" params.yaml; mlflow run . --experiment-name medicaments-pipeline --env-manager local 2>&1 | grep -vE "View run|View experiment|UserWarning|warnings.warn|Hint: Inferred"
+algorithme: arbre
+2026/10/09 10:59:15 INFO mlflow.projects.utils: === Created directory /var/folders/s1/qw1n9vl17pb2b6bw_07yr3r40000gn/T/tmprvb6b407 for downloading remote URIs passed to arguments of type 'path' ===
+2026/10/09 10:59:15 INFO mlflow.projects.backend.local: === Running command 'python pipeline.py' in run with ID '961eb98f042b47febb00c5d842a64e40' === 
+run parent : 961eb98f042b47febb00c5d842a64e40
+        [...]
+mlflow.exceptions.RestException: INVALID_PARAMETER_VALUE: Changing param values is not allowed. Params were already logged='[{'key': 'algorithme', 'old_value': "''", 'new_value': 'arbre'}]' for run ID='961eb98f042b47febb00c5d842a64e40'.
+2026/10/09 10:59:23 ERROR mlflow.cli: === Run (ID '961eb98f042b47febb00c5d842a64e40') failed ===
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+1

@@ -1,0 +1,24 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % D=mlartifacts/3/models/m-d28dc1c7c4fa4d738f7a0c5d4dd9f48f/artifacts; ls -l $D; echo; echo "--- MLmodel : la signature ---"; sed -n "/^signature:/,/^[a-z]/p" $D/MLmodel
+total 4960
+-rw-r--r--@ 1 mohamedlemine  staff      207  9 Oct 11:03 conda.yaml
+-rw-r--r--@ 1 mohamedlemine  staff      532  9 Oct 11:03 input_example.json
+-rw-r--r--@ 1 mohamedlemine  staff     1677  9 Oct 11:03 MLmodel
+-rw-r--r--@ 1 mohamedlemine  staff  2513499  9 Oct 11:03 model.skops
+-rw-r--r--@ 1 mohamedlemine  staff      115  9 Oct 11:03 python_env.yaml
+-rw-r--r--@ 1 mohamedlemine  staff       89  9 Oct 11:03 requirements.txt
+-rw-r--r--@ 1 mohamedlemine  staff     1065  9 Oct 11:03 serving_input_example.json
+
+--- MLmodel : la signature ---
+signature:
+  inputs: '[{"type": "double", "name": "ppv", "required": true}, {"type": "double",
+    "name": "ph", "required": true}, {"type": "double", "name": "prix_br", "required":
+    true}, {"type": "double", "name": "dosage_num", "required": true}, {"type": "double",
+    "name": "taux_remb", "required": true}, {"type": "double", "name": "nb_presentations_dci",
+    "required": true}, {"type": "double", "name": "ratio_ppv_median_dci", "required":
+    true}, {"type": "double", "name": "ratio_br_ppv", "required": true}, {"type":
+    "double", "name": "ecart_ppv_ph", "required": true}]'
+  outputs: '[{"type": "long", "name": "generique", "required": true}]'
+  params: null
+type_hint_from_example: false
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+0

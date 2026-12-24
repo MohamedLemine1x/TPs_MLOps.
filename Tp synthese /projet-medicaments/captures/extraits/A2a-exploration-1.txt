@@ -1,0 +1,49 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % .venv/bin/python src/explorer.py
+
+1. Fichier source
+-----------------
+chemin    : data/brut/ref-des-medicaments-cnops-2014.xlsx
+taille    : 530243 octets
+md5       : 68a57c72d5eeb4c5256fba3322393d32
+
+2. Dimensions et colonnes
+-------------------------
+lignes x colonnes : 5917 x 12
+   1. CODE
+   2. NOM
+   3. DCI1
+   4. DOSAGE1
+   5. UNITE_DOSAGE1
+   6. FORME
+   7. PRESENTATION
+   8. PPV
+   9. PH
+  10. PRIX_BR
+  11. PRINCEPS_GENERIQUE
+  12. TAUX_REMBOURSEMENT
+
+3. Valeurs manquantes par colonne
+---------------------------------
+  CODE                   0
+  NOM                    0
+  DCI1                   0
+  DOSAGE1                181
+  UNITE_DOSAGE1          171
+  FORME                  0
+  PRESENTATION           0
+  PPV                    0
+  PH                     0
+  PRIX_BR                0
+  PRINCEPS_GENERIQUE     0
+  TAUX_REMBOURSEMENT     0
+
+4. Repartition de la cible PRINCEPS_GENERIQUE
+---------------------------------------------
+  P       3031  (51.2 %)
+  G       2886  (48.8 %)
+
+5. Repartition du taux de remboursement
+---------------------------------------
+  70%     3940
+  0%      1977
+

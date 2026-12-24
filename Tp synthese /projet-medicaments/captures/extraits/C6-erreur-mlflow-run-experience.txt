@@ -1,0 +1,9 @@
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % source .venv/bin/activate; sed -n "/^algorithme:/p" params.yaml; mlflow run . --env-manager local 2>&1 | grep -vE "View run|View experiment"
+algorithme: arbre
+2026/10/09 10:58:51 INFO mlflow.projects.utils: === Created directory /var/folders/s1/qw1n9vl17pb2b6bw_07yr3r40000gn/T/tmpxre4uhid for downloading remote URIs passed to arguments of type 'path' ===
+2026/10/09 10:58:51 INFO mlflow.projects.backend.local: === Running command 'python pipeline.py' in run with ID 'b7f61962e8954f0093b5ed977d526fbd' === 
+        [...]
+mlflow.exceptions.MlflowException: Cannot start run with ID b7f61962e8954f0093b5ed977d526fbd because active experiment ID does not match environment run ID. Make sure --experiment-name or --experiment-id matches experiment set with set_experiment(), or just use command-line arguments
+2026/10/09 10:58:52 ERROR mlflow.cli: === Run (ID 'b7f61962e8954f0093b5ed977d526fbd') failed ===
+mohamedlemine@Mohameds-MacBook-Air projet-medicaments % echo $?
+1
